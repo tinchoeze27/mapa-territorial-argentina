@@ -2,7 +2,7 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.4.0",
+    "version": "2.4.1",
     "description": "Consultá las fuentes territoriales, de población y de valor del suelo desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**. El Worker de INDEC sirve las proyecciones oficiales y los conteos de localidades extraídos de REDATAM."
   },
   "externalDocs": {
@@ -32,9 +32,9 @@
       "externalDocs": { "description": "Documentación de WorldPop", "url": "https://api.worldpop.org/v3/documentation" }
     },
     {
-      "name": "IDECOR",
-      "description": "Valor unitario de la tierra libre de mejoras en Córdoba.",
-      "externalDocs": { "description": "Geoservicios de IDECOR", "url": "https://www.idecor.gob.ar/web-service-y-apis/" }
+      "name": "Valor de terrenos",
+      "description": "Valores de IDECOR y Catastro Córdoba, cotizaciones del BCRA y datos parcelarios de Buenos Aires y Mendoza.",
+      "externalDocs": { "description": "APIs consultadas por el proyecto", "url": "https://github.com/tinchoeze27/mapa-territorial-argentina#apis-de-terrenos" }
     }
   ],
   "paths": {
@@ -185,13 +185,40 @@
         }
       }
     },
+    "/api/valorterritorio": {
+      "get": {
+        "tags": ["Valor de terrenos"],
+        "servers": [{ "url": "https://valorterritorio.mezequiel27.workers.dev" }],
+        "operationId": "obtenerCoberturaTerrenos",
+        "summary": "Ver la cobertura y ejemplos de consulta de terrenos",
+        "responses": {
+          "200": {
+            "description": "Fuente de los valores, jurisdicciones cubiertas y enlaces relativos de ejemplo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["fuente", "cobertura", "por_coordenadas", "por_direccion"],
+                  "properties": {
+                    "fuente": { "type": "string" },
+                    "cobertura": { "type": "string" },
+                    "por_coordenadas": { "type": "string" },
+                    "por_direccion": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/valorterritorio/ubicacion": {
       "get": {
-        "tags": ["IDECOR"],
+        "tags": ["Valor de terrenos"],
         "servers": [{ "url": "https://valorterritorio.mezequiel27.workers.dev" }],
         "operationId": "consultarValorSuelo",
         "summary": "Consultar el valor oficial del suelo por ubicación",
-        "description": "Ingresá las coordenadas o una dirección con código de provincia. Para probar coordenadas usá lat=-31.1137 y lon=-64.4838. Incluye valores del suelo de Córdoba en ARS y USD y datos parcelarios de GeoARBA y del parcelario urbano de Mendoza. Georef ubica los domicilios de manera aproximada.",
+        "description": "Ingresá lat y lon, o bien direccion con provincia y localidad opcionales. Para probar una parcela en Córdoba usá lat=-31.1137 y lon=-64.4838. IDECOR y Catastro Córdoba aportan los valores en ARS. El BCRA aporta la cotización para la conversión a USD. En provincia de Buenos Aires y Mendoza se consultan datos parcelarios. Georef identifica la jurisdicción y ubica los domicilios de manera aproximada.",
         "parameters": [
           { "name": "lat", "in": "query", "description": "Latitud en grados decimales.", "schema": { "type": "number", "minimum": -90, "maximum": 90 } },
           { "name": "lon", "in": "query", "description": "Longitud en grados decimales.", "schema": { "type": "number", "minimum": -180, "maximum": 180 } },
@@ -200,8 +227,61 @@
           { "name": "localidad", "in": "query", "description": "Localidad censal opcional para acotar la búsqueda por dirección.", "schema": { "type": "string", "maxLength": 100 } }
         ],
         "responses": {
-          "200": { "description": "Estado y geometría, datos parcelarios o valores en ARS y USD con cotización, superficie y total cuando existe. Si hay varias direcciones o parcelas, devuelve las opciones disponibles." },
-          "400": { "description": "Ingresá lat y lon, o direccion con código de provincia." },
+          "200": {
+            "description": "El campo estado indica si hay valores, datos parcelarios, opciones para elegir o falta de cobertura.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["estado"],
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "enum": ["encontrado", "parcelas_cercanas", "solo_catastro", "catastro_cercano", "elegir_direccion", "sin_direccion", "sin_valor", "sin_cobertura", "fuera_de_cobertura"]
+                    },
+                    "ubicacion": { "type": "object", "description": "Coordenadas, jurisdicción, calle y altura cuando están disponibles." },
+                    "direccion": { "type": "string", "description": "Domicilio normalizado por Georef para búsquedas por dirección con una coincidencia." },
+                    "direcciones": { "type": "array", "items": { "type": "object" }, "description": "Opciones de domicilio normalizado cuando la búsqueda requiere elegir una dirección." },
+                    "ubicacion_aproximada": { "type": "boolean" },
+                    "tipo_cambio": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "Cotización del BCRA usada para convertir ARS a USD.",
+                      "properties": {
+                        "fuente": { "type": "string" },
+                        "fecha": { "type": "string", "format": "date" },
+                        "ars_por_usd": { "type": "number" }
+                      }
+                    },
+                    "resultados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": { "type": "string", "enum": ["urbano", "rural"] },
+                          "monto": { "type": "number", "description": "Valor unitario en ARS." },
+                          "monto_usd": { "type": "number", "nullable": true, "description": "Valor unitario convertido a USD." },
+                          "unidad": { "type": "string", "enum": ["m²", "ha"] },
+                          "superficie_m2": { "type": "number", "nullable": true },
+                          "total_ars": { "type": "number", "nullable": true, "description": "Total urbano estimado por superficie o valuación catastral rural en ARS." },
+                          "total_usd": { "type": "number", "nullable": true, "description": "Total convertido a USD con la cotización publicada por el BCRA." },
+                          "tipo_total": { "type": "string", "nullable": true, "enum": ["estimado", "avaluo_catastral", null] },
+                          "vigencia_total": { "type": "string", "format": "date", "nullable": true, "description": "Fecha de vigencia del avalúo catastral cuando Catastro la informa." },
+                          "fuente": { "type": "string" },
+                          "vigencia_desde": { "type": "string", "format": "date" },
+                          "geometria": { "type": "object", "description": "Parcela urbana o celda rural en GeoJSON." }
+                        }
+                      }
+                    },
+                    "parcelas": { "type": "array", "items": { "type": "object" }, "description": "Datos catastrales de Buenos Aires o Mendoza." },
+                    "catastro_no_disponible": { "type": "boolean", "description": "Indica que falló la consulta al catastro provincial." },
+                    "referencia": { "type": "object", "nullable": true, "description": "Portal provincial para continuar la consulta." }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Parámetros inválidos. Ingresá lat y lon, o bien direccion con los filtros de provincia y localidad que correspondan." },
           "502": { "description": "La consulta a las fuentes oficiales falló." }
         }
       }

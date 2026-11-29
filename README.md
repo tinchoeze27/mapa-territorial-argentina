@@ -1,6 +1,6 @@
 # Mapa territorial de Argentina
 
-Mapa interactivo con población estimada, densidad y coordenadas de provincias, departamentos, partidos, comunas y localidades censales de Argentina. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
+Mapa interactivo con población estimada, densidad y coordenadas de provincias, departamentos, partidos, comunas y localidades censales de Argentina. También permite consultar el valor del suelo y datos parcelarios por dirección o coordenadas.
 
 [Abrir el mapa](https://tinchoeze27.github.io/mapa-territorial-argentina/) · [Valor de terrenos](https://tinchoeze27.github.io/mapa-territorial-argentina/valorterritorio/) · [Probar las consultas en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/)
 
@@ -20,15 +20,37 @@ Leaflet 1.9.4 carga las imágenes del mapa base desde `tile.openstreetmap.org`. 
 
 ## Valor de terrenos
 
-La página `/valorterritorio/` consulta el **valor unitario oficial de la tierra libre de mejoras** en Córdoba. El navegador consulta los geoservicios WFS de IDECOR y Catastro Córdoba para el punto elegido. Las capas del estudio 2025, vigentes desde el 1 de enero de 2026, publican el valor urbano por parcela en ARS/m² y el rural por celdas de 25 hectáreas en ARS/ha. [Mapa urbano](https://mapascordoba.gob.ar/viewer/mapa/614) · [Mapa rural](https://mapascordoba.gob.ar/viewer/mapa/615) · [Resolución 23/2025](https://www.catastrocordoba.gob.ar/wp-content/uploads/2026/01/resolucion_23_2025_actualizacion_de_valores_de_la_tierra_2.pdf)
+La búsqueda por dirección o coordenadas está disponible para todo el país. **Córdoba** publica valores de la tierra libre de mejoras. **Provincia de Buenos Aires y Mendoza** aportan datos parcelarios y enlaces para consultar la valuación en sus portales. [Abrir Valor de terrenos](https://tinchoeze27.github.io/mapa-territorial-argentina/valorterritorio/) · [Valuación fiscal en ARBA](https://web.arba.gov.ar/consulta-de-valuaci%C3%B3n-fiscal-del-impuesto-inmobiliario) · [Observatorio de Valores de ATM Mendoza](https://atm.mendoza.gov.ar/datos-de-interes/observatorio-de-valores/)
 
-El importe urbano total es una estimación del valor unitario multiplicado por la superficie de la parcela. En el área rural se muestra la valuación de la tierra del Catastro de Córdoba cuando la parcela la publica. La ficha muestra primero los dólares y debajo los pesos. La conversión indica la fecha del último tipo de cambio publicado por el BCRA. [Cotizaciones del BCRA](https://estadisticas-cambiarias.bcra.apidocs.ar/)
+En Córdoba, los valores del estudio 2025 tienen vigencia desde el 1 de enero de 2026. El valor urbano se publica en ARS/m² por parcela y su total se estima multiplicándolo por la superficie. El valor rural se publica en ARS/ha por celdas de 25 hectáreas. El total rural corresponde a la valuación de la tierra que publica Catastro para la parcela, cuando está disponible. La ficha muestra USD primero y ARS debajo, con la fecha de la cotización usada. [Mapa urbano](https://mapascordoba.gob.ar/viewer/mapa/614) · [Mapa rural](https://mapascordoba.gob.ar/viewer/mapa/615) · [Resolución 23/2025](https://www.catastrocordoba.gob.ar/wp-content/uploads/2026/01/resolucion_23_2025_actualizacion_de_valores_de_la_tierra_2.pdf)
 
-El selector permite buscar calles en todas las jurisdicciones mediante Georef. El mapa admite zoom con la rueda y muestra el domicilio aproximado y las coordenadas del punto consultado. La página usa Esri para completar el domicilio cuando Georef no devuelve la altura. [Georef](https://www.argentina.gob.ar/georef) · [Geocodificación inversa de Esri](https://developers.arcgis.com/rest/geocode/reverse-geocode/)
+### APIs de terrenos
 
-La búsqueda devuelve partido, partida y superficie de GeoARBA en provincia de Buenos Aires. En Mendoza muestra la nomenclatura del parcelario urbano de IDE Mendoza y, en la capital, el domicilio de la parcela cuando Catastro lo publica. Los valores monetarios de esas jurisdicciones se consultan en sus portales de valuación. [ARBA](https://web.arba.gov.ar/consulta-de-valuaci%C3%B3n-fiscal-del-impuesto-inmobiliario) · [IDE Mendoza](https://ide.mendoza.gov.ar/server/rest/services/Hosted) · [Catastro de Ciudad de Mendoza](https://geoportalciudadano.ciudaddemendoza.gob.ar/) · [Observatorio de Valores de ATM](https://atm.mendoza.gov.ar/datos-de-interes/observatorio-de-valores/)
+| Fuente | Endpoint o capa | Datos consultados |
+| --- | --- | --- |
+| **Georef v2.0** | `GET /provincias`, `GET /direcciones` y `GET /ubicacion` | Lista de jurisdicciones, geocodificación de direcciones y datos de ubicación por coordenadas, incluida calle y altura cuando están disponibles. [Referencia de Georef](https://www.argentina.gob.ar/georef/referencia-completa-de-la-api) |
+| **IDECOR y Catastro Córdoba · WFS** | `GetFeature` en `idecor:valor_tierra_urbana_2025`, `idecor:valor_tierra_rural_2025` e `idecor:parcelas` | Valor unitario urbano y rural, superficie de la parcela y valuación catastral de la tierra rural cuando está disponible. [Geoservicios de IDECOR](https://www.idecor.gob.ar/como-usar-datos-de-mapas-cordoba-con-servicios-wfs/) |
+| **GeoARBA · WFS** | `GetFeature` en `idera:Parcela` | Partido y partida, nomenclatura, superficie y geometría en la provincia de Buenos Aires. [GeoARBA](https://arba.gov.ar/geoarba/inicio.asp) |
+| **IDE Mendoza · ArcGIS REST** | `Parcelas_urbanas_de_{departamento}/FeatureServer/0/query` | Nomenclatura y geometría de parcelas urbanas en capas por departamento. [Catálogo de capas de IDE Mendoza](https://ide.mendoza.gov.ar/server/rest/services/Hosted) |
+| **Catastro de Ciudad de Mendoza · ArcGIS REST** | `Catastro_público/FeatureServer/1/query` | Nomenclatura, domicilio catastral y geometría en Capital. [Capa de parcelario municipal](https://webgis.ciudaddemendoza.gob.ar/server/rest/services/Catastro_p%C3%BAblico/FeatureServer/1) |
+| **BCRA · Estadísticas Cambiarias** | `GET /estadisticascambiarias/v1.0/Cotizaciones` | Última cotización publicada del dólar y su fecha para convertir los importes de ARS a USD. [Documentación de cotizaciones](https://estadisticas-cambiarias.bcra.apidocs.ar/operations/get-cotizaciones) |
+| **Esri · ArcGIS World Geocoder** | `GET /reverseGeocode` | El navegador puede completar el domicilio aproximado si Georef no devuelve la altura. [Geocodificación inversa de Esri](https://developers.arcgis.com/rest/geocode/reverse-geocode/) |
 
-La API JSON recibe `lat` y `lon`, o `direccion` con código `provincia` y `localidad` opcional. Devuelve los valores donde hay cobertura, la geometría de parcela o celda y la fuente. Una búsqueda puede devolver varias opciones para elegir. [Por coordenadas](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-31.1137&lon=-64.4838) · [Por dirección](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?direccion=Buenos%20Aires%20100&localidad=Cordoba&provincia=14) · [Código del Worker](valorterritorio/worker/)
+La página consulta las fuentes desde el navegador. El Worker de Cloudflare comparte el módulo de consulta y publica una API JSON. [Módulo de consultas](valorterritorio/consultas.js) · [Código del Worker](valorterritorio/worker/index.js)
+
+### API pública de terrenos
+
+`GET /api/valorterritorio` describe la cobertura y devuelve ejemplos. `GET /api/valorterritorio/ubicacion` acepta `lat` y `lon` en grados decimales, o `direccion` con `provincia` y `localidad` opcionales. Para direcciones, el código provincial predeterminado es `14` (Córdoba).
+
+| Consulta | Ejemplo ejecutable |
+| --- | --- |
+| Cobertura y rutas | [Índice de la API](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio) |
+| Valor urbano por coordenadas | [Valle Hermoso, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-31.1137&lon=-64.4838) |
+| Valor rural por coordenadas | [Departamento General San Martín, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-32.145&lon=-63.35) |
+| Parcelas por dirección | [Buenos Aires 100, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?direccion=Buenos%20Aires%20100&localidad=Cordoba&provincia=14) |
+| Datos parcelarios | [La Plata, Buenos Aires](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-34.9205&lon=-57.9566) · [Luján de Cuyo, Mendoza](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-33.03423&lon=-68.878412) |
+
+En la respuesta, `estado` indica si hay valores, datos parcelarios, opciones para elegir o falta de cobertura. `resultados` contiene el valor unitario (`monto` en ARS y `monto_usd`), el total cuando está disponible (`total_ars` y `total_usd`) y la geometría. `tipo_cambio` contiene la cotización y su fecha. [Probar en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/fuentes.openapi.json)
 
 ## Probar la API
 
