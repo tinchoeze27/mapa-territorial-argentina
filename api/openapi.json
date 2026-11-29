@@ -1,0 +1,230 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "API de Datos Territoriales",
+    "version": "1.0.0",
+    "description": "Consultá población, densidad, superficie y coordenadas de Argentina en JSON. Abrí una ruta y usá **Try it out** y **Execute** para probarla. Los filtros por nombre o distancia se aplican en tu aplicación después de leer los datos."
+  },
+  "servers": [{ "url": ".", "description": "Datos territoriales en JSON" }],
+  "tags": [
+    { "name": "Provincias" },
+    { "name": "Departamentos" },
+    { "name": "Localidades" },
+    { "name": "General" }
+  ],
+  "paths": {
+    "/provincias.json": {
+      "get": {
+        "tags": ["Provincias"],
+        "operationId": "listarProvincias",
+        "summary": "Listar provincias y CABA",
+        "responses": { "200": { "$ref": "#/components/responses/Provincias" } }
+      }
+    },
+    "/provincias/{id}.json": {
+      "get": {
+        "tags": ["Provincias"],
+        "operationId": "consultarProvincia",
+        "summary": "Consultar provincia por ID",
+        "parameters": [{ "$ref": "#/components/parameters/ProvinciaId" }],
+        "responses": {
+          "200": {
+            "description": "Detalle de provincia o CABA",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Provincia" } } }
+          },
+          "404": { "$ref": "#/components/responses/NoEncontrado" }
+        }
+      }
+    },
+    "/provincias/{id}/departamentos.json": {
+      "get": {
+        "tags": ["Provincias"],
+        "operationId": "listarDepartamentosDeProvincia",
+        "summary": "Listar departamentos de una provincia",
+        "parameters": [{ "$ref": "#/components/parameters/ProvinciaId" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Departamentos" },
+          "404": { "$ref": "#/components/responses/NoEncontrado" }
+        }
+      }
+    },
+    "/departamentos.json": {
+      "get": {
+        "tags": ["Departamentos"],
+        "operationId": "listarDepartamentos",
+        "summary": "Listar departamentos, partidos y comunas",
+        "responses": { "200": { "$ref": "#/components/responses/Departamentos" } }
+      }
+    },
+    "/departamentos/{id}.json": {
+      "get": {
+        "tags": ["Departamentos"],
+        "operationId": "consultarDepartamento",
+        "summary": "Consultar departamento por ID",
+        "parameters": [{ "$ref": "#/components/parameters/DepartamentoId" }],
+        "responses": {
+          "200": {
+            "description": "Detalle de departamento, partido o comuna",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Departamento" } } }
+          },
+          "404": { "$ref": "#/components/responses/NoEncontrado" }
+        }
+      }
+    },
+    "/departamentos/{id}/localidades.json": {
+      "get": {
+        "tags": ["Departamentos"],
+        "operationId": "listarLocalidadesDeDepartamento",
+        "summary": "Listar localidades de un departamento",
+        "parameters": [{ "$ref": "#/components/parameters/DepartamentoId" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Localidades" },
+          "404": { "$ref": "#/components/responses/NoEncontrado" }
+        }
+      }
+    },
+    "/localidades.json": {
+      "get": {
+        "tags": ["Localidades"],
+        "operationId": "listarLocalidades",
+        "summary": "Listar localidades censales",
+        "responses": { "200": { "$ref": "#/components/responses/Localidades" } }
+      }
+    },
+    "/localidades/{id}.json": {
+      "get": {
+        "tags": ["Localidades"],
+        "operationId": "consultarLocalidad",
+        "summary": "Consultar localidad por ID",
+        "parameters": [{ "$ref": "#/components/parameters/LocalidadId" }],
+        "responses": {
+          "200": {
+            "description": "Detalle de localidad",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Localidad" } } }
+          },
+          "404": { "$ref": "#/components/responses/NoEncontrado" }
+        }
+      }
+    },
+    "/territorio.json": {
+      "get": {
+        "tags": ["General"],
+        "operationId": "consultarTerritorio",
+        "summary": "Descargar todo el conjunto de datos",
+        "responses": {
+          "200": {
+            "description": "Datos completos de provincias, departamentos y localidades",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Territorio" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ProvinciaId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Código INDEC de dos dígitos. Conservá los ceros iniciales.",
+        "schema": { "type": "string", "pattern": "^[0-9]{2}$" },
+        "example": "14"
+      },
+      "DepartamentoId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Código INDEC de cinco dígitos. Conservá los ceros iniciales.",
+        "schema": { "type": "string", "pattern": "^[0-9]{5}$" },
+        "example": "14014"
+      },
+      "LocalidadId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Código INDEC de ocho dígitos. Conservá los ceros iniciales.",
+        "schema": { "type": "string", "pattern": "^[0-9]{8}$" },
+        "example": "14014010"
+      }
+    },
+    "responses": {
+      "Provincias": {
+        "description": "Provincias y CABA",
+        "content": {
+          "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Provincia" } } }
+        }
+      },
+      "Departamentos": {
+        "description": "Departamentos, partidos y comunas",
+        "content": {
+          "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Departamento" } } }
+        }
+      },
+      "Localidades": {
+        "description": "Localidades censales",
+        "content": {
+          "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Localidad" } } }
+        }
+      },
+      "NoEncontrado": { "description": "No hay un recurso publicado para ese código INDEC." }
+    },
+    "schemas": {
+      "Registro": {
+        "type": "object",
+        "required": ["id", "nombre", "latitud", "longitud", "habitantes_2022", "superficie_km2", "densidad_hab_km2", "habitantes_estimados", "fecha_estimacion"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:[0-9]{2}|[0-9]{5}|[0-9]{8})$" },
+          "nombre": { "type": "string" },
+          "latitud": { "type": "number", "minimum": -90, "maximum": 90, "description": "Latitud de referencia en grados decimales WGS 84." },
+          "longitud": { "type": "number", "minimum": -180, "maximum": 180, "description": "Longitud de referencia en grados decimales WGS 84." },
+          "habitantes_2022": { "type": "integer", "minimum": 0, "nullable": true, "description": "Censo 2022. En localidades corresponde a población en viviendas particulares." },
+          "superficie_km2": { "type": "number", "minimum": 0 },
+          "densidad_hab_km2": { "type": "number", "minimum": 0, "nullable": true, "description": "Habitantes censados en 2022 por km²." },
+          "habitantes_estimados": { "type": "integer", "minimum": 0, "nullable": true, "description": "Estimación del INDEC para provincias y departamentos, y de WorldPop para localidades." },
+          "fecha_estimacion": { "type": "string", "format": "date", "nullable": true }
+        }
+      },
+      "Provincia": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Registro" },
+          { "type": "object", "properties": { "id": { "type": "string", "pattern": "^[0-9]{2}$" } } }
+        ]
+      },
+      "Departamento": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Registro" },
+          {
+            "type": "object",
+            "required": ["provincia_id"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[0-9]{5}$" },
+              "provincia_id": { "type": "string", "pattern": "^[0-9]{2}$" }
+            }
+          }
+        ]
+      },
+      "Localidad": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Registro" },
+          {
+            "type": "object",
+            "required": ["departamento_id"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[0-9]{8}$" },
+              "departamento_id": { "type": "string", "pattern": "^[0-9]{5}$" }
+            }
+          }
+        ]
+      },
+      "Territorio": {
+        "type": "object",
+        "required": ["provincias", "departamentos", "localidades"],
+        "properties": {
+          "provincias": { "type": "array", "items": { "$ref": "#/components/schemas/Provincia" } },
+          "departamentos": { "type": "array", "items": { "$ref": "#/components/schemas/Departamento" } },
+          "localidades": { "type": "array", "items": { "$ref": "#/components/schemas/Localidad" } }
+        }
+      }
+    }
+  }
+}

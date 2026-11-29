@@ -110,6 +110,7 @@ a { color: var(--enlace); }
 }
 
 .barra .volver:hover { background: #28504b; }
+.barra a.volver { text-decoration: none; }
 .acciones-barra { display: flex; gap: .5rem; }
 .barra .boton-tema[aria-pressed="true"] {
   border-color: #69ac9b;
@@ -480,7 +481,7 @@ dd {
 
 @media (max-width: 380px) {
   .barra { padding-inline: .7rem; }
-  .marca { gap: .45rem; font-size: .9rem; }
+  .marca { gap: .45rem; font-size: .9rem; white-space: normal; }
   .barra .volver { padding-inline: .52rem; }
   .lienzo { min-height: 20rem; }
 }

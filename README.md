@@ -2,6 +2,24 @@
 
 Mapa interactivo con población, densidad y coordenadas de **24 jurisdicciones, 529 departamentos, partidos y comunas, y 4.023 localidades censales**. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
 
+## API JSON
+
+La pestaña **API** del mapa abre Swagger UI. Expandí una ruta y presioná **Try it out** y **Execute** para ver la respuesta. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/openapi.json)
+
+| Consulta | Ejemplo |
+| --- | --- |
+| Todas las provincias y CABA | [`/api/provincias.json`](api/provincias.json) |
+| Provincia por ID | [`/api/provincias/14.json`](api/provincias/14.json) |
+| Departamentos de una provincia | [`/api/provincias/14/departamentos.json`](api/provincias/14/departamentos.json) |
+| Todos los departamentos | [`/api/departamentos.json`](api/departamentos.json) |
+| Departamento por ID | [`/api/departamentos/14014.json`](api/departamentos/14014.json) |
+| Localidades de un departamento | [`/api/departamentos/14014/localidades.json`](api/departamentos/14014/localidades.json) |
+| Todas las localidades | [`/api/localidades.json`](api/localidades.json) |
+| Localidad por ID | [`/api/localidades/14014010.json`](api/localidades/14014010.json) |
+| Datos completos | [`/api/territorio.json`](api/territorio.json) |
+
+Los códigos INDEC son cadenas con ceros iniciales. Las rutas son de lectura y devuelven archivos estáticos por HTTP. Para buscar por nombre o calcular distancias a partir de las coordenadas, filtrá la respuesta en tu aplicación.
+
 ## Datos
 
 El navegador lee [territorio.json](datos/territorio.json). La exportación contiene tres listas relacionadas por código INDEC, con población censal, estimación con fecha de referencia, superficie y coordenadas.
@@ -15,6 +33,8 @@ El navegador lee [territorio.json](datos/territorio.json). La exportación conti
 ## Vista local
 
 Desde la carpeta del repositorio, ejecutá `python3 -m http.server 8000` y abrí [127.0.0.1:8000](http://127.0.0.1:8000/). GitHub Pages publica los archivos de la raíz de `main`.
+
+Después de actualizar `datos/territorio.json`, ejecutá `python3 scripts/exportar-api.py` e incluí los JSON generados en el commit. Swagger UI 5.36.0 está incluido con su [licencia](api/swagger/LICENSE).
 
 ## Fuentes
 
