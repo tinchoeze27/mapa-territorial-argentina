@@ -2,17 +2,33 @@
 
 Mapa interactivo con población estimada, densidad y coordenadas de provincias, departamentos, partidos, comunas y localidades censales de Argentina. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
 
-## Consultas en vivo
+[Abrir el mapa](https://tinchoeze27.github.io/mapa-territorial-argentina/) · [Probar las consultas en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/)
 
-El mapa y el buscador consultan el catálogo territorial de Georef directamente. Cuando elegís una provincia, se consulta la estimación de WorldPop para esa jurisdicción. Para un departamento o localidad, el navegador lee el polígono que sirve Georef en formato GeoPackage y se lo envía a WorldPop. El mapa consulta el IGN para dibujar los límites provinciales.
+## APIs y fuentes de datos
 
-Las fichas muestran la estimación de población a la fecha interpolada entre los valores anuales que publica WorldPop. La densidad estimada usa la superficie del mismo cálculo. Si la serie termina, se muestra el valor y la fecha del último año disponible.
+| API o fuente | Datos que usa el mapa | Acceso |
+| --- | --- | --- |
+| **Georef v2.0** | Nombres, códigos INDEC y coordenadas de provincias, departamentos y localidades censales. También provee los polígonos de departamentos y localidades en GeoPackage. | El navegador consulta `/provincias`, `/departamentos` y `/localidades-censales`. Swagger también permite consultar `/ubicacion`. [Documentación de Georef](https://www.argentina.gob.ar/georef/referencia-completa-de-la-api) |
+| **IGN · ArcGIS REST** | Límites de provincias y CABA para dibujar el mapa. | El navegador consulta la capa **Provincias** con `GET /query` en GeoJSON. [Servicio cartográfico del IGN](https://ide.ign.gob.ar/geoservicios/rest/services/servicio_fondos/MapServer/0) |
+| **WorldPop v3** | Población estimada y superficie. El mapa calcula la densidad con esos dos datos. | Consulta `GET /catalog` para conocer los años disponibles, `GET /countries/ARG/units` para provincias y `POST /population` con el polígono de Georef para departamentos y localidades. [Documentación de WorldPop](https://api.worldpop.org/v3/documentation) |
+| **API del INDEC v1** | Estimaciones y proyecciones oficiales al 1 de julio. Provincias y CABA de 2022 a 2040, y departamentos, partidos y comunas de 2022 a 2035. | El Worker consulta `/proyecciones_poblacion_jurisdiccion_2022_2040` y `/estimaciones_poblacion_departamento_2022_2035` con un JWT guardado en Cloudflare. [Catálogo API-INDEC](https://api.indec.gob.ar/docs) · [Proyecciones oficiales](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24) |
+| **INDEC · REDATAM** | Conteo del Censo 2022 de personas en viviendas particulares, agrupado por código de localidad censal. | El Worker sirve el conteo desde la tabla extraída de REDATAM e incorporada al proyecto. [REDATAM del INDEC](https://redatam.indec.gob.ar/) |
 
-Las fichas de provincia y departamento también consultan la proyección oficial del INDEC al 1 de julio. Un Worker de Cloudflare autentica la consulta al INDEC y devuelve el nombre, la población y la fecha de referencia. [API del Worker](https://indec-territorio.mezequiel27.workers.dev/) · [Proyecciones del INDEC](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24)
+El mapa interpola los valores anuales de WorldPop para estimar la población a la fecha de consulta. Si la serie termina, muestra el valor y la fecha del último año disponible. Cada ficha indica la fuente y la fecha de cada dato de población. [Metodología de WorldPop](https://data.worldpop.org/repo/prj/Global_2015_2030/R2025A/doc/Global2_Release_Statement_R2025A_v1.pdf)
 
-Las fichas de localidad muestran la población en viviendas particulares del Censo 2022. El Worker sirve ese conteo por código a partir de la tabla censal de REDATAM incorporada al proyecto. [Fuente: INDEC, REDATAM](https://redatam.indec.gob.ar/)
+Leaflet 1.9.4 carga las imágenes del mapa base desde `tile.openstreetmap.org`. El botón **Abrir en Google Maps** usa un enlace con la latitud y longitud elegidas. [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Licencia de Leaflet](leaflet/LICENSE)
 
-La pestaña **API** permite buscar por nombre o código INDEC y probar consultas en los servicios públicos. Expandí una ruta y presioná **Try it out** y **Execute**. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI de las fuentes](api/fuentes.openapi.json)
+## Probar la API
+
+La pestaña **API** permite buscar por nombre o código INDEC. Para ejecutar una consulta, expandí su ruta en Swagger y presioná **Try it out** y **Execute**. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/fuentes.openapi.json)
+
+Las rutas del Worker devuelven JSON por código territorial. Las proyecciones aceptan `anio` y usan el año en curso en Argentina como valor predeterminado. Los códigos conservan sus ceros iniciales. [API del Worker](https://indec-territorio.mezequiel27.workers.dev/)
+
+| Consulta | Ejemplo |
+| --- | --- |
+| Proyección de una provincia | [Córdoba, 2026](https://indec-territorio.mezequiel27.workers.dev/api/indec/provincias/14?anio=2026) |
+| Proyección de un departamento | [Capital, Córdoba, 2026](https://indec-territorio.mezequiel27.workers.dev/api/indec/departamentos/14014?anio=2026) |
+| Censo 2022 de una localidad | [Localidad de Córdoba](https://indec-territorio.mezequiel27.workers.dev/api/indec/localidades/14014010/censo-2022) |
 
 ## Exportación del 28 de noviembre de 2026
 
@@ -45,10 +61,8 @@ Desde la carpeta del repositorio, ejecutá `python3 -m http.server 8000` y abrí
 
 Swagger UI 5.36.0 y sql.js 1.17.0 están incluidos con sus licencias. [Swagger UI](api/swagger/LICENSE) · [sql.js](sqljs/LICENSE)
 
-## Fuentes
+## Referencias y licencias
 
-- **INDEC.** Límites del Marco Geoestadístico Nacional. La exportación incluye resultados definitivos del Censo 2022 y proyecciones al 1 de julio de 2026. Los datos censales locales corresponden a población en viviendas particulares. [Geoservicios](https://www.indec.gob.ar/indec/web/Nivel4-Tema-1-16-188) · [Censo 2022](https://www.indec.gob.ar/ftp/cuadros/poblacion/censo2022_indicadores_demograficos.pdf) · [Proyecciones y estimaciones](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24)
-- **WorldPop.** Estimaciones de Bondarenko y colaboradores (2025), WorldPop Global2 R2025A v1, 100 m, Universidad de Southampton. [API](https://api.worldpop.org/v3/documentation) · [Conjunto de datos](https://doi.org/10.5258/SOTON/WP00839) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Metodología](https://data.worldpop.org/repo/prj/Global_2015_2030/R2025A/doc/Global2_Release_Statement_R2025A_v1.pdf)
-- **Georef.** Códigos, coordenadas y polígonos del IGN y del INDEC. [API](https://www.argentina.gob.ar/georef/referencia-completa-de-la-api) · [Fuentes](https://www.argentina.gob.ar/georef/fuentes-de-datos-utilizadas) · [Licencia](https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia)
-- **IGN.** Capa de provincias y CABA. [Servicio cartográfico](https://ide.ign.gob.ar/geoservicios/rest/services/servicio_fondos/MapServer/0)
-- **Mapa base.** Teselas de OpenStreetMap con Leaflet 1.9.4. [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Licencia de Leaflet](leaflet/LICENSE)
+- **INDEC.** Resultados definitivos del Censo 2022 y cartografía del Marco Geoestadístico Nacional. [Censo 2022](https://www.indec.gob.ar/ftp/cuadros/poblacion/censo2022_indicadores_demograficos.pdf) · [Geoservicios](https://www.indec.gob.ar/indec/web/Nivel4-Tema-1-16-188)
+- **WorldPop.** Estimaciones de Bondarenko y colaboradores (2025), WorldPop Global2 R2025A v1, 100 m, Universidad de Southampton. [Conjunto de datos](https://doi.org/10.5258/SOTON/WP00839) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- **Georef.** Cartografía y códigos del IGN y del INDEC. [Fuentes de Georef](https://www.argentina.gob.ar/georef/fuentes-de-datos-utilizadas) · [Licencia](https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia)
