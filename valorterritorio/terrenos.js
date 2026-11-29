@@ -1,7 +1,7 @@
 import {
   buscarDirecciones, buscarDomicilioAproximado, consultarCotizacion, consultarUbicacion,
   listarProvincias, parsearCoordenadas, referenciasProvinciales
-} from './consultas.js?v=2';
+} from './consultas.js?v=3';
 
 const claveTema = 'mapa-territorial-tema';
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,9 +102,19 @@ function estadoMapa(texto) {
   aviso.hidden = !texto;
 }
 
+function mostrarReferencia(referencia) {
+  const enlace = porId('referencia');
+  enlace.hidden = !referencia;
+  if (referencia) {
+    enlace.href = referencia.url;
+    enlace.textContent = referencia.texto;
+  }
+  if (porId('referencia-instruccion')) escribir('referencia-instruccion', referencia?.instrucciones ?? '');
+}
+
 function limpiarResultados() {
   porId('ficha').hidden = true;
-  porId('referencia').hidden = true;
+  mostrarReferencia(null);
   for (const id of ['detalle', 'valores', 'vigencia', 'cotizacion', 'visor-oficial', 'resolucion']) porId(id).hidden = true;
   for (const id of ['direcciones', 'parcelas']) {
     porId(id).replaceChildren();
@@ -141,7 +151,15 @@ function mostrarOpciones(lista, opciones, etiqueta, elegir, seleccionable = fals
 }
 
 function tipoTerreno(resultado) {
+  if (resultado.tipo === 'catastral') return 'Parcela catastral';
+  if (resultado.tipo === 'rango_referencia') return 'Referencia municipal del suelo';
   return resultado.tipo === 'urbano' ? 'Suelo urbano' : 'Suelo rural';
+}
+
+function etiquetaParcela(resultado) {
+  if (resultado.padron) return 'Padrón ' + resultado.padron;
+  if (resultado.nomenclatura) return 'Parcela ' + resultado.nomenclatura;
+  return tipoTerreno(resultado);
 }
 
 function importes(montoArs, montoUsd, unidad = '') {
@@ -151,7 +169,20 @@ function importes(montoArs, montoUsd, unidad = '') {
   return [numero.format(montoUsd) + ' USD' + unidad, pesos];
 }
 
+function importesRango({ minimo_usd, maximo_usd, minimo_ars, maximo_ars }) {
+  function formato(minimo, maximo, moneda) {
+    const rango = maximo == null ? 'Más de ' + numero.format(minimo)
+      : numero.format(minimo) + '–' + numero.format(maximo);
+    return rango + ' ' + moneda + '/m²';
+  }
+  const importes = [formato(minimo_usd, maximo_usd, 'USD')];
+  if (minimo_ars != null) importes.push(formato(minimo_ars, maximo_ars, 'ARS'));
+  return importes;
+}
+
 function precioTerreno(resultado) {
+  if (resultado.rango_unitario) return importesRango(resultado.rango_unitario).join(' · ');
+  if (resultado.monto == null) return importes(resultado.total_ars, resultado.total_usd).join(' · ');
   return importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad).join(' · ');
 }
 
@@ -215,16 +246,23 @@ function mostrarFuente(registro) {
 }
 
 function mostrarFicha(resultado, tipoCambio) {
+  const rango = resultado.rango_unitario;
   const datos = [
-    resultado.nomenclatura && 'Parcela ' + resultado.nomenclatura,
+    (resultado.nomenclatura || resultado.padron) && etiquetaParcela(resultado),
     Number.isFinite(resultado.superficie_m2) && numero.format(resultado.superficie_m2) + ' m² de terreno'
   ].filter(Boolean);
 
   escribir('tipo', tipoTerreno(resultado));
-  escribir('detalle', datos.join(' · ') || resultado.precision);
+  escribir('detalle', datos.join(' · ') || (rango ? '' : resultado.precision));
   if (resultado.tipo === 'rural' && datos.length) porId('detalle').append(' · Valor unitario de una celda de 25 ha');
   porId('valores').hidden = false;
-  escribirImportes('precio', importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad));
+  if (porId('valor-unitario')) porId('valor-unitario').hidden = resultado.monto == null && !rango;
+  if (porId('valor-total')) porId('valor-total').hidden = Boolean(rango);
+  if (porId('titulo-unitario')) escribir('titulo-unitario', rango ? 'Rango de referencia por m²' : 'Valor unitario del suelo');
+  if (rango) escribirImportes('precio', importesRango(rango));
+  else if (resultado.monto != null) {
+    escribirImportes('precio', importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad));
+  }
   const catastral = resultado.tipo_total === 'avaluo_catastral';
   escribir('titulo-total', catastral ? 'Valuación catastral del terreno' : 'Total estimado del terreno');
   escribirImportes('total', importes(resultado.total_ars, resultado.total_usd));
@@ -232,14 +270,17 @@ function mostrarFicha(resultado, tipoCambio) {
     ? 'Valor de tierra informado por Catastro' + (resultado.vigencia_total ? ' · Vigente desde el '
       + fecha.format(new Date(resultado.vigencia_total)) : '')
     : resultado.total_ars != null ? 'Valor unitario × superficie de la parcela' : '');
-  escribir('vigencia', 'Valor unitario · Estudio ' + resultado.estudio + ' · Vigente desde el '
-    + fecha.format(new Date(resultado.vigencia_desde)));
+  escribir('vigencia', rango ? 'Mapa municipal de diagnóstico · ' + resultado.estudio : resultado.vigencia_desde
+    ? 'Valor unitario · Estudio ' + resultado.estudio + ' · Vigente desde el '
+      + fecha.format(new Date(resultado.vigencia_desde))
+    : 'Catastro no informa la fecha de vigencia de este importe.');
   escribir('cotizacion', tipoCambio ? 'BCRA · ' + fecha.format(new Date(tipoCambio.fecha)) + ' · '
-    + equivalenciaDolar(tipoCambio) : 'Conversión a USD sin cotización disponible.');
+    + equivalenciaDolar(tipoCambio) : rango ? 'Conversión a ARS sin cotización disponible.'
+      : 'Conversión a USD sin cotización disponible.');
   if (tipoCambio) mostrarCotizacion(tipoCambio);
   mostrarFuente(resultado);
-  porId('resolucion').href = resultado.resolucion;
-  porId('resolucion').hidden = false;
+  porId('resolucion').hidden = !resultado.resolucion;
+  if (resultado.resolucion) porId('resolucion').href = resultado.resolucion;
   estadoMapa(tipoTerreno(resultado) + ' · ' + precioTerreno(resultado));
 }
 
@@ -272,6 +313,7 @@ function mostrarCatastro(registros, ubicacion, cercanas) {
 }
 
 function identificarParcela(registro) {
+  if (registro.matricula) return 'Matrícula ' + registro.matricula;
   const partida = String(registro.partida ?? '');
   if (partida) return 'Partida ' + partida.slice(0, 3) + '–' + partida.slice(3);
   return 'Nomenclatura ' + registro.nomenclatura;
@@ -285,7 +327,8 @@ function mostrarResultados(datos, direccion) {
     const mensajes = {
       solo_catastro: 'Catastro publicó la parcela. La valuación se consulta en el portal oficial.',
       catastro_cercano: 'Elegí una parcela cercana. La valuación se consulta en el portal oficial.',
-      sin_cobertura: 'La consulta automática de valores todavía no cubre ' + ubicacion.provincia?.nombre + '.',
+      sin_cobertura: 'Consultá la valuación en el portal oficial de ' + ubicacion.provincia?.nombre + '.',
+      fuente_no_disponible: 'El servicio de valuación no respondió. Consultá el portal oficial.',
       fuera_de_cobertura: 'El punto está fuera de la cobertura de Georef.',
       sin_valor: 'La fuente no devolvió un valor para ese punto. Probá haciendo clic dentro de un terreno.'
     };
@@ -294,12 +337,7 @@ function mostrarResultados(datos, direccion) {
     estado(mensaje);
     estadoMapa(mensaje);
     if (datos.parcelas?.length) mostrarCatastro(datos.parcelas, ubicacion, datos.estado === 'catastro_cercano');
-    if (datos.referencia) {
-      const enlace = porId('referencia');
-      enlace.href = datos.referencia.url;
-      enlace.textContent = datos.referencia.texto;
-      enlace.hidden = false;
-    }
+    mostrarReferencia(datos.referencia ?? referenciasProvinciales[ubicacion.provincia?.id]);
     return;
   }
 
@@ -318,8 +356,7 @@ function mostrarResultados(datos, direccion) {
     const capa = L.geoJSON(resultado.geometria, { style: estiloParcela, bubblingMouseEvents: false }).addTo(parcelas);
     capa.on('click', () => seleccionar(indice));
     const etiqueta = document.createElement('span');
-    etiqueta.textContent = (resultado.nomenclatura ? 'Parcela ' + resultado.nomenclatura : tipoTerreno(resultado))
-      + ' · ' + precioTerreno(resultado);
+    etiqueta.textContent = etiquetaParcela(resultado) + ' · ' + precioTerreno(resultado);
     capa.bindTooltip(etiqueta, { sticky: true, className: 'terr-mapa-tooltip' });
     capas.push(capa);
   }
@@ -336,7 +373,7 @@ function mostrarResultados(datos, direccion) {
   estado(mensaje);
   estadoMapa(mensaje);
   mostrarOpciones(porId('parcelas'), resultados, (resultado, indice) =>
-    (resultado.nomenclatura ? 'Parcela ' + resultado.nomenclatura : tipoTerreno(resultado) + ' · Área ' + (indice + 1))
+    etiquetaParcela(resultado) + (resultado.nomenclatura || resultado.padron ? '' : ' · Área ' + (indice + 1))
     + ' · ' + precioTerreno(resultado),
   seleccionar, true);
 }
@@ -371,6 +408,7 @@ async function buscarPunto(punto, signal, { direccion, desdeMapa } = {}) {
   } catch (error) {
     if (signal.aborted) return;
     mostrarUbicacion(punto, direccion);
+    if (direccion) mostrarReferencia(referenciasProvinciales[porId('provincia').value]);
     const mensaje = 'No se pudo consultar el valor en las fuentes oficiales. Probá de nuevo.';
     estado(mensaje);
     estadoMapa(mensaje);
@@ -392,6 +430,7 @@ porId('form-direccion').addEventListener('submit', async evento => {
   const direccion = porId('direccion').value.trim();
   const localidad = porId('localidad').value.trim();
   const provincia = porId('provincia').value;
+  mostrarReferencia(referenciasProvinciales[provincia]);
   if (!direccion) {
     estado('Ingresá calle y altura.');
     return;
@@ -428,13 +467,22 @@ for (const modo of ['direccion', 'coordenadas']) {
 porId('provincia').addEventListener('change', () => {
   iniciarConsulta();
   vistaProvincial();
+  mostrarReferencia(referenciasProvinciales[porId('provincia').value]);
 });
+porId('ver-fuentes')?.addEventListener('click', () => {
+  porId('fuentes-detalle').open = true;
+});
+if (location.hash === '#fuentes-provinciales' && porId('fuentes-detalle')) porId('fuentes-detalle').open = true;
 for (const referencia of Object.values(referenciasProvinciales).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-AR'))) {
   const fila = document.createElement('li');
+  const titulo = document.createElement('h3');
+  titulo.textContent = referencia.nombre;
   const enlace = document.createElement('a');
   enlace.href = referencia.url;
   enlace.textContent = referencia.texto;
-  fila.append(referencia.nombre + ' · ', enlace);
+  const instrucciones = document.createElement('p');
+  instrucciones.textContent = referencia.instrucciones;
+  fila.append(titulo, enlace, instrucciones);
   porId('portales').append(fila);
 }
 

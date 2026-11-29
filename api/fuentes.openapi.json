@@ -2,7 +2,7 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.4.1",
+    "version": "2.5.0",
     "description": "Consultá las fuentes territoriales, de población y de valor del suelo desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**. El Worker de INDEC sirve las proyecciones oficiales y los conteos de localidades extraídos de REDATAM."
   },
   "externalDocs": {
@@ -33,7 +33,7 @@
     },
     {
       "name": "Valor de terrenos",
-      "description": "Valores de IDECOR y Catastro Córdoba, cotizaciones del BCRA y datos parcelarios de Buenos Aires y Mendoza.",
+      "description": "Valores de suelo de Córdoba, Tucumán y la ciudad de Salta. Datos parcelarios, portales oficiales de las 24 jurisdicciones y cotizaciones del BCRA.",
       "externalDocs": { "description": "APIs consultadas por el proyecto", "url": "https://github.com/tinchoeze27/mapa-territorial-argentina#apis-de-terrenos" }
     }
   ],
@@ -198,10 +198,25 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["fuente", "cobertura", "por_coordenadas", "por_direccion"],
+                  "required": ["fuente", "cobertura", "jurisdicciones", "por_coordenadas", "por_direccion"],
                   "properties": {
                     "fuente": { "type": "string" },
                     "cobertura": { "type": "string" },
+                    "jurisdicciones": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          { "$ref": "#/components/schemas/ReferenciaTerrenos" },
+                          {
+                            "type": "object",
+                            "required": ["id"],
+                            "properties": {
+                              "id": { "type": "string", "description": "Código INDEC de la jurisdicción.", "pattern": "^[0-9]{2}$" }
+                            }
+                          }
+                        ]
+                      }
+                    },
                     "por_coordenadas": { "type": "string" },
                     "por_direccion": { "type": "string" }
                   }
@@ -218,10 +233,11 @@
         "servers": [{ "url": "https://valorterritorio.mezequiel27.workers.dev" }],
         "operationId": "consultarValorSuelo",
         "summary": "Consultar el valor oficial del suelo por ubicación",
-        "description": "Ingresá lat y lon, o bien direccion con provincia y localidad opcionales. Para probar una parcela en Córdoba usá lat=-31.1137 y lon=-64.4838. IDECOR y Catastro Córdoba aportan los valores en ARS. El BCRA aporta la cotización para la conversión a USD. En provincia de Buenos Aires y Mendoza se consultan datos parcelarios. Georef identifica la jurisdicción y ubica los domicilios de manera aproximada.",
+        "description": "Ingresá lat y lon, o bien direccion con provincia y localidad opcionales. Probá lat=-31.1137 y lon=-64.4838 en Córdoba, lat=-26.8023589 y lon=-65.2118239 en Tucumán o lat=-24.7768 y lon=-65.40125 en la ciudad de Salta. El BCRA aporta la cotización para convertir entre ARS y USD. Georef identifica la jurisdicción y aproxima los domicilios.",
         "parameters": [
           { "name": "lat", "in": "query", "description": "Latitud en grados decimales.", "schema": { "type": "number", "minimum": -90, "maximum": 90 } },
           { "name": "lon", "in": "query", "description": "Longitud en grados decimales.", "schema": { "type": "number", "minimum": -180, "maximum": 180 } },
+          { "name": "cercanas", "in": "query", "description": "Usá 1 para buscar parcelas cercanas a las coordenadas en las fuentes compatibles.", "schema": { "type": "string", "pattern": "^1$" } },
           { "name": "direccion", "in": "query", "description": "Calle y altura. Por ejemplo, Buenos Aires 100.", "schema": { "type": "string", "maxLength": 160 } },
           { "name": "provincia", "in": "query", "description": "Código INDEC para buscar por dirección. Por ejemplo, 14 es Córdoba. Córdoba es la provincia predeterminada.", "schema": { "type": "string", "pattern": "^[0-9]{2}$" } },
           { "name": "localidad", "in": "query", "description": "Localidad censal opcional para acotar la búsqueda por dirección.", "schema": { "type": "string", "maxLength": 100 } }
@@ -237,7 +253,7 @@
                   "properties": {
                     "estado": {
                       "type": "string",
-                      "enum": ["encontrado", "parcelas_cercanas", "solo_catastro", "catastro_cercano", "elegir_direccion", "sin_direccion", "sin_valor", "sin_cobertura", "fuera_de_cobertura"]
+                      "enum": ["encontrado", "parcelas_cercanas", "solo_catastro", "catastro_cercano", "elegir_direccion", "sin_direccion", "sin_valor", "sin_cobertura", "fuente_no_disponible", "fuera_de_cobertura"]
                     },
                     "ubicacion": { "type": "object", "description": "Coordenadas, jurisdicción, calle y altura cuando están disponibles." },
                     "direccion": { "type": "string", "description": "Domicilio normalizado por Georef para búsquedas por dirección con una coincidencia." },
@@ -258,24 +274,35 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "tipo": { "type": "string", "enum": ["urbano", "rural"] },
-                          "monto": { "type": "number", "description": "Valor unitario en ARS." },
+                          "tipo": { "type": "string", "enum": ["urbano", "rural", "catastral", "rango_referencia"] },
+                          "monto": { "type": "number", "nullable": true, "description": "Valor unitario en ARS cuando la fuente publica un importe único." },
                           "monto_usd": { "type": "number", "nullable": true, "description": "Valor unitario convertido a USD." },
-                          "unidad": { "type": "string", "enum": ["m²", "ha"] },
+                          "unidad": { "type": "string", "nullable": true, "enum": ["m²", "ha", null] },
+                          "padron": { "type": "string", "nullable": true, "description": "Padrón de la parcela en Tucumán." },
+                          "rango_unitario": {
+                            "type": "object",
+                            "description": "Rango municipal en USD por m² y su equivalente en ARS. Cuando el límite superior es nulo, la fuente solo publica el inferior.",
+                            "properties": {
+                              "minimo_usd": { "type": "number" },
+                              "maximo_usd": { "type": "number", "nullable": true },
+                              "minimo_ars": { "type": "number", "nullable": true },
+                              "maximo_ars": { "type": "number", "nullable": true }
+                            }
+                          },
                           "superficie_m2": { "type": "number", "nullable": true },
-                          "total_ars": { "type": "number", "nullable": true, "description": "Total urbano estimado por superficie o valuación catastral rural en ARS." },
+                          "total_ars": { "type": "number", "nullable": true, "description": "Importe estimado o catastral de la tierra en ARS según la fuente." },
                           "total_usd": { "type": "number", "nullable": true, "description": "Total convertido a USD con la cotización publicada por el BCRA." },
                           "tipo_total": { "type": "string", "nullable": true, "enum": ["estimado", "avaluo_catastral", null] },
                           "vigencia_total": { "type": "string", "format": "date", "nullable": true, "description": "Fecha de vigencia del avalúo catastral cuando Catastro la informa." },
                           "fuente": { "type": "string" },
                           "vigencia_desde": { "type": "string", "format": "date" },
-                          "geometria": { "type": "object", "description": "Parcela urbana o celda rural en GeoJSON." }
+                          "geometria": { "type": "object", "description": "Geometría de la fuente en GeoJSON." }
                         }
                       }
                     },
-                    "parcelas": { "type": "array", "items": { "type": "object" }, "description": "Datos catastrales de Buenos Aires o Mendoza." },
+                    "parcelas": { "type": "array", "items": { "type": "object" }, "description": "Datos catastrales de Buenos Aires, Mendoza o Salta." },
                     "catastro_no_disponible": { "type": "boolean", "description": "Indica que falló la consulta al catastro provincial." },
-                    "referencia": { "type": "object", "nullable": true, "description": "Portal provincial para continuar la consulta." }
+                    "referencia": { "$ref": "#/components/schemas/ReferenciaTerrenos" }
                   }
                 }
               }
@@ -333,6 +360,21 @@
     }
   },
   "components": {
+    "schemas": {
+      "ReferenciaTerrenos": {
+        "type": "object",
+        "nullable": true,
+        "description": "Portal oficial para consultar el suelo o los datos del catastro.",
+        "required": ["nombre", "texto", "instrucciones", "cobertura", "url"],
+        "properties": {
+          "nombre": { "type": "string" },
+          "texto": { "type": "string" },
+          "instrucciones": { "type": "string" },
+          "cobertura": { "type": "string", "enum": ["valores", "parcelas", "portal"], "description": "Datos que ofrece la página en la jurisdicción. La precisión geográfica se indica en las instrucciones." },
+          "url": { "type": "string", "format": "uri" }
+        }
+      }
+    },
     "parameters": {
       "Nombre": { "name": "nombre", "in": "query", "description": "Nombre completo o parcial.", "schema": { "type": "string" } },
       "Codigo": { "name": "id", "in": "query", "description": "Código INDEC. Conservá los ceros iniciales.", "schema": { "type": "string" } },

@@ -20,9 +20,11 @@ Leaflet 1.9.4 carga las imágenes del mapa base desde `tile.openstreetmap.org`. 
 
 ## Valor de terrenos
 
-La búsqueda por dirección o coordenadas está disponible para todo el país. **Córdoba** publica valores de la tierra libre de mejoras. **Provincia de Buenos Aires y Mendoza** aportan datos parcelarios y enlaces para consultar la valuación en sus portales. [Abrir Valor de terrenos](https://tinchoeze27.github.io/mapa-territorial-argentina/valorterritorio/) · [Valuación fiscal en ARBA](https://web.arba.gov.ar/consulta-de-valuaci%C3%B3n-fiscal-del-impuesto-inmobiliario) · [Observatorio de Valores de ATM Mendoza](https://atm.mendoza.gov.ar/datos-de-interes/observatorio-de-valores/)
+La búsqueda por dirección o coordenadas está disponible para las **23 provincias y CABA**. Cada jurisdicción tiene un acceso oficial con los pasos para consultar la parcela o pedir la valuación. El mapa muestra valores de suelo en **Córdoba, Tucumán y la ciudad de Salta**, donde las fuentes los publican. También consulta datos parcelarios de **Buenos Aires, Mendoza y Salta**. [Portales de las 24 jurisdicciones](https://tinchoeze27.github.io/mapa-territorial-argentina/valorterritorio/#fuentes-provinciales) · [Valuación fiscal en ARBA](https://web.arba.gov.ar/consulta-de-valuaci%C3%B3n-fiscal-del-impuesto-inmobiliario) · [Mapas de valores de ATM Mendoza](https://atm.mendoza.gov.ar/datos-de-interes/observatorio-de-valores/)
 
 En Córdoba, los valores del estudio 2025 tienen vigencia desde el 1 de enero de 2026. El valor urbano se publica en ARS/m² por parcela y su total se estima multiplicándolo por la superficie. El valor rural se publica en ARS/ha por celdas de 25 hectáreas. El total rural corresponde a la valuación de la tierra que publica Catastro para la parcela, cuando está disponible. La ficha muestra USD primero y ARS debajo, con la fecha de la cotización usada. [Mapa urbano](https://mapascordoba.gob.ar/viewer/mapa/614) · [Mapa rural](https://mapascordoba.gob.ar/viewer/mapa/615) · [Resolución 23/2025](https://www.catastrocordoba.gob.ar/wp-content/uploads/2026/01/resolucion_23_2025_actualizacion_de_valores_de_la_tierra_2.pdf)
+
+En Tucumán, el geoservicio publica el valor de la tierra por padrón en ARS y omite su fecha de vigencia. En la ciudad de Salta, el mapa municipal de 2025 publica rangos de referencia en USD/m². La ficha muestra el rango publicado y su equivalente en ARS. [OMITUC](https://catastrotucuman.gov.ar/2025/12/01/omituc/) · [Mapa de diagnóstico de la ciudad de Salta](https://www.municipalidadsalta.gob.ar/idemsa.municipalidadsalta.gob.ar/visor/maps/diagnostico.html)
 
 ### APIs de terrenos
 
@@ -30,6 +32,9 @@ En Córdoba, los valores del estudio 2025 tienen vigencia desde el 1 de enero de
 | --- | --- | --- |
 | **Georef v2.0** | `GET /provincias`, `GET /direcciones` y `GET /ubicacion` | Lista de jurisdicciones, geocodificación de direcciones y datos de ubicación por coordenadas, incluida calle y altura cuando están disponibles. [Referencia de Georef](https://www.argentina.gob.ar/georef/referencia-completa-de-la-api) |
 | **IDECOR y Catastro Córdoba · WFS** | `GetFeature` en `idecor:valor_tierra_urbana_2025`, `idecor:valor_tierra_rural_2025` e `idecor:parcelas` | Valor unitario urbano y rural, superficie de la parcela y valuación catastral de la tierra rural cuando está disponible. [Geoservicios de IDECOR](https://www.idecor.gob.ar/como-usar-datos-de-mapas-cordoba-con-servicios-wfs/) |
+| **Catastro Tucumán · WFS** | `GetFeature` en `dgct:MEJ_OVI` | Padrón, geometría y valor de la tierra `VALORTIERRA`. [Geoservicios de Catastro Tucumán](https://catastrotucuman.gov.ar/gestiones/servicio-wms-wfs/) |
+| **Municipalidad de Salta · WFS** | `GetFeature` en `public:codigolink_masvalorsuelo_ut_v1_2025` | Rango de referencia del suelo en USD/m² donde hay registros válidos dentro de la ciudad de Salta. [Geoservicios municipales](https://idemsa.municipalidadsalta.gob.ar/servicios.php) |
+| **Geoportal Salta · WFS** | `GetFeature` en `geonode:fc_parcelas_v20` | Matrícula y geometría del catastro urbano y rural provincial. [Geoportal de Salta](https://geoportal.salta.gob.ar/) |
 | **GeoARBA · WFS** | `GetFeature` en `idera:Parcela` | Partido y partida, nomenclatura, superficie y geometría en la provincia de Buenos Aires. [GeoARBA](https://arba.gov.ar/geoarba/inicio.asp) |
 | **IDE Mendoza · ArcGIS REST** | `Parcelas_urbanas_de_{departamento}/FeatureServer/0/query` | Nomenclatura y geometría de parcelas urbanas en capas por departamento. [Catálogo de capas de IDE Mendoza](https://ide.mendoza.gov.ar/server/rest/services/Hosted) |
 | **Catastro de Ciudad de Mendoza · ArcGIS REST** | `Catastro_público/FeatureServer/1/query` | Nomenclatura, domicilio catastral y geometría en Capital. [Capa de parcelario municipal](https://webgis.ciudaddemendoza.gob.ar/server/rest/services/Catastro_p%C3%BAblico/FeatureServer/1) |
@@ -42,17 +47,19 @@ El encabezado muestra la última cotización del dólar publicada por el BCRA y 
 
 ### API pública de terrenos
 
-`GET /api/valorterritorio` describe la cobertura y devuelve ejemplos. `GET /api/valorterritorio/ubicacion` acepta `lat` y `lon` en grados decimales, o `direccion` con `provincia` y `localidad` opcionales. Para direcciones, el código provincial predeterminado es `14` (Córdoba).
+`GET /api/valorterritorio` devuelve las 24 jurisdicciones con la cobertura y el acceso oficial de cada una. `GET /api/valorterritorio/ubicacion` acepta `lat` y `lon` en grados decimales, o `direccion` con `provincia` y `localidad` opcionales. Para direcciones, el código provincial predeterminado es `14` (Córdoba). En consultas por coordenadas, `cercanas=1` permite buscar parcelas cercanas en las fuentes compatibles.
 
 | Consulta | Ejemplo ejecutable |
 | --- | --- |
 | Cobertura y rutas | [Índice de la API](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio) |
 | Valor urbano por coordenadas | [Valle Hermoso, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-31.1137&lon=-64.4838) |
 | Valor rural por coordenadas | [Departamento General San Martín, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-32.145&lon=-63.35) |
+| Valor de la tierra por padrón | [San Miguel de Tucumán](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-26.8023589&lon=-65.2118239) |
+| Rango de referencia | [Ciudad de Salta](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-24.7768&lon=-65.40125) |
 | Parcelas por dirección | [Buenos Aires 100, Córdoba](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?direccion=Buenos%20Aires%20100&localidad=Cordoba&provincia=14) |
 | Datos parcelarios | [La Plata, Buenos Aires](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-34.9205&lon=-57.9566) · [Luján de Cuyo, Mendoza](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-33.03423&lon=-68.878412) |
 
-En la respuesta, `estado` indica si hay valores, datos parcelarios, opciones para elegir o falta de cobertura. `resultados` contiene el valor unitario (`monto` en ARS y `monto_usd`), el total cuando está disponible (`total_ars` y `total_usd`) y la geometría. `tipo_cambio` contiene la cotización y su fecha. [Probar en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/fuentes.openapi.json)
+En la respuesta, `estado` indica qué datos encontró la consulta. `resultados` incluye la geometría y los importes que publica cada fuente. Los campos `monto` y `monto_usd` corresponden al valor unitario, `total_ars` y `total_usd` al total, y `rango_unitario` al rango publicado por la ciudad de Salta. `tipo_cambio` contiene la cotización y su fecha. `referencia` indica cómo consultar el portal de la jurisdicción cuando corresponde. [Probar en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/fuentes.openapi.json)
 
 ## Probar la API
 

@@ -1,7 +1,13 @@
 import { urlGeoref } from '../fuentes.js';
+import { referenciasProvinciales } from './referencias.js';
+
+export { referenciasProvinciales };
 
 const wfsIdecor = 'https://idecor-ws.mapascordoba.gob.ar/geoserver/idecor/wfs';
 const wfsArba = 'https://geo.arba.gov.ar/geoserver/idera/wfs';
+const wfsTucuman = 'https://mapas.catastrotucuman.gov.ar/geoserver/dgct/wfs';
+const wfsSalta = 'https://geoportal.salta.gob.ar/geoserver/wfs';
+const wfsCiudadSalta = 'https://geocloud.municipalidadsalta.gob.ar/geoserver/wfs';
 const catastroMendoza = 'https://webgis.ciudaddemendoza.gob.ar/server/rest/services/Catastro_p%C3%BAblico/FeatureServer/1/query';
 const ideMendoza = 'https://ide.mendoza.gov.ar/server/rest/services/Hosted/';
 const cotizacionesBcra = 'https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones';
@@ -24,24 +30,6 @@ const capas = {
     unidad: 'ha',
     precision: 'Celda de 25 ha',
     mapa: 'https://mapascordoba.gob.ar/viewer/mapa/615'
-  }
-};
-
-export const referenciasProvinciales = {
-  '06': {
-    nombre: 'Buenos Aires',
-    texto: 'ARBA · Valuación fiscal por partido y partida',
-    url: 'https://web.arba.gov.ar/consulta-de-valuaci%C3%B3n-fiscal-del-impuesto-inmobiliario'
-  },
-  '50': {
-    nombre: 'Mendoza',
-    texto: 'ATM · Mapas de valores del suelo',
-    url: 'https://atm.mendoza.gov.ar/datos-de-interes/observatorio-de-valores/'
-  },
-  '02': {
-    nombre: 'Ciudad de Buenos Aires',
-    texto: 'AGIP · Valuación fiscal por partida',
-    url: 'https://buenosaires.gob.ar/tramites/inmobiliarioabl-consulta-de-valuacion-fiscal-homogenea-vfh'
   }
 };
 
@@ -89,7 +77,7 @@ export async function buscarDirecciones(direccion, localidad, provincia, signal)
 
 async function consultarWfs(servicio, capa, punto, signal, radio = 0) {
   // El SRS del punto debe indicarse en el filtro porque las capas pueden usar una proyección local.
-  const propiedad = '<ogc:PropertyName>geom</ogc:PropertyName>';
+  const propiedad = '<ogc:PropertyName>' + (capa.campoGeometria ?? 'geom') + '</ogc:PropertyName>';
   const geometria = '<gml:Point srsName="EPSG:4326"><gml:coordinates>'
     + punto.lon + ',' + punto.lat + '</gml:coordinates></gml:Point>';
   const condicion = radio
@@ -165,6 +153,98 @@ async function catastroBuenosAires(punto, signal, radio) {
   }));
 }
 
+async function consultarTierraTucuman(punto, signal, radio) {
+  const parcelas = await consultarWfs(wfsTucuman, {
+    nombre: 'dgct:MEJ_OVI',
+    campoGeometria: 'GEOMETRY',
+    propiedades: 'GEOMETRY,PADRON,VALORTIERRA'
+  }, punto, signal, radio);
+
+  return parcelas.flatMap(({ geometry, properties }) => {
+    const total = properties?.VALORTIERRA;
+    if (!Number.isFinite(total) || total <= 0 || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) return [];
+    return [{
+      tipo: 'catastral',
+      monto: null,
+      moneda: 'ARS',
+      unidad: null,
+      precision: 'Parcela',
+      padron: properties.PADRON != null ? String(properties.PADRON) : null,
+      total_ars: total,
+      tipo_total: 'avaluo_catastral',
+      fuente: 'Geoservicio de Catastro Tucumán',
+      mapa: referenciasProvinciales['90'].url,
+      geometria: geometry
+    }];
+  });
+}
+
+async function consultarTucuman(ubicacion, { signal, direccionAproximada }) {
+  const { lat, lon } = ubicacion;
+  const referencia = referenciasProvinciales['90'];
+  try {
+    const exactas = await consultarTierraTucuman({ lat, lon }, signal);
+    if (exactas.length) {
+      return { estado: 'encontrado', ubicacion, referencia, ...await convertirValores(exactas, signal) };
+    }
+    const cercanas = direccionAproximada ? await consultarTierraTucuman({ lat, lon }, signal, 25) : [];
+    if (cercanas.length) {
+      return { estado: 'parcelas_cercanas', ubicacion, referencia, ...await convertirValores(cercanas, signal) };
+    }
+    return { estado: 'sin_valor', ubicacion, referencia, resultados: [] };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    console.warn(error.message);
+    return { estado: 'fuente_no_disponible', ubicacion, referencia, resultados: [] };
+  }
+}
+
+async function catastroSalta(punto, signal, radio) {
+  const parcelas = await consultarWfs(wfsSalta, {
+    nombre: 'geonode:fc_parcelas_v20',
+    propiedades: 'geom,catastro'
+  }, punto, signal, radio);
+  return parcelas.filter(({ geometry, properties }) => geometry && properties?.catastro > 0)
+    .map(({ geometry, properties }) => ({
+      matricula: String(properties.catastro),
+      geometria: geometry,
+      fuente: 'Geoportal de Salta',
+      mapa: 'https://geoportal.salta.gob.ar/'
+    }));
+}
+
+async function consultarValoresCiudadSalta(punto, signal) {
+  const zonas = await consultarWfs(wfsCiudadSalta, {
+    nombre: 'public:codigolink_masvalorsuelo_ut_v1_2025',
+    propiedades: 'geom,Valor_Rang'
+  }, punto, signal);
+  const resultados = new Map();
+  for (const { geometry, properties } of zonas) {
+    // Leer la etiqueta que publica el mapa. Los campos numéricos pueden discrepar de la etiqueta.
+    const rango = properties?.Valor_Rang?.match(/^\s*(?:>\s*(\d+)|(\d+)\s*-\s*(\d+))\s+USD\/m2\s*$/i);
+    if (!rango || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) continue;
+    const minimo_usd = Number(rango[1] ?? rango[2]);
+    const maximo_usd = rango[3] == null ? null : Number(rango[3]);
+    if (minimo_usd <= 0 || (maximo_usd != null && maximo_usd < minimo_usd)) continue;
+    const clave = JSON.stringify([minimo_usd, maximo_usd, geometry]);
+    resultados.set(clave, {
+      tipo: 'rango_referencia',
+      monto: null,
+      moneda: 'USD',
+      unidad: 'm²',
+      precision: 'Referencia municipal',
+      rango_unitario: { minimo_usd, maximo_usd },
+      total_ars: null,
+      tipo_total: null,
+      estudio: 2025,
+      fuente: 'Municipalidad de Salta · Mapa de diagnóstico',
+      mapa: 'https://www.municipalidadsalta.gob.ar/idemsa.municipalidadsalta.gob.ar/visor/maps/diagnostico.html',
+      geometria: geometry
+    });
+  }
+  return [...resultados.values()];
+}
+
 async function consultarParcelasArcgis(servicio, campos, punto, signal, radio) {
   const url = new URL(servicio);
   url.search = new URLSearchParams({
@@ -230,8 +310,16 @@ async function convertirValores(resultados, signal) {
     tipo_cambio,
     resultados: resultados.map(resultado => ({
       ...resultado,
-      monto_usd: tipo_cambio ? resultado.monto / tipo_cambio.ars_por_usd : null,
-      total_usd: tipo_cambio && resultado.total_ars != null ? resultado.total_ars / tipo_cambio.ars_por_usd : null
+      monto_usd: tipo_cambio && resultado.monto != null ? resultado.monto / tipo_cambio.ars_por_usd : null,
+      total_usd: tipo_cambio && resultado.total_ars != null ? resultado.total_ars / tipo_cambio.ars_por_usd : null,
+      ...(resultado.rango_unitario && {
+        rango_unitario: {
+          ...resultado.rango_unitario,
+          minimo_ars: tipo_cambio ? resultado.rango_unitario.minimo_usd * tipo_cambio.ars_por_usd : null,
+          maximo_ars: tipo_cambio && resultado.rango_unitario.maximo_usd != null
+            ? resultado.rango_unitario.maximo_usd * tipo_cambio.ars_por_usd : null
+        }
+      })
     }))
   };
 }
@@ -250,8 +338,20 @@ export async function consultarUbicacion(punto, { signal, direccionAproximada = 
     calle: georef.calle?.nombre ?? null,
     altura: georef.calle?.altura > 0 ? georef.calle.altura : null
   };
+  if (provincia?.id === '90') {
+    return consultarTucuman(ubicacion, { signal, direccionAproximada });
+  }
+  if (provincia?.id === '66' && ubicacion.gobierno_local === 'Salta') {
+    const rangos = await consultarValoresCiudadSalta(punto, signal).catch(error => {
+      if (signal?.aborted) throw error;
+      console.warn(error.message);
+      return [];
+    });
+    if (rangos.length) return { estado: 'encontrado', ubicacion, ...await convertirValores(rangos, signal) };
+  }
   if (provincia?.id !== '14') {
     const obtenerCatastro = provincia?.id === '06' ? catastroBuenosAires
+      : provincia?.id === '66' ? catastroSalta
       : provincia?.id === '50' && ubicacion.departamento ? catastroMendozaPorDepartamento
         : null;
     let parcelas = obtenerCatastro ? await obtenerCatastro(punto, signal, 0, ubicacion.departamento).catch(() => null) : [];

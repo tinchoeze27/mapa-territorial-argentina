@@ -17,9 +17,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../leaflet/leaflet.css">
   <link rel="stylesheet" href="../estilos.css">
-  <link rel="stylesheet" href="./terrenos.css?v=3">
+  <link rel="stylesheet" href="./terrenos.css?v=4">
   <script defer src="../leaflet/leaflet.js"></script>
-  <script type="module" src="./terrenos.js?v=3"></script>
+  <script type="module" src="./terrenos.js?v=4"></script>
 </head>
 <body>
   <header class="barra">
@@ -49,7 +49,7 @@
       <div class="terr-intro-texto">
         <h1>Valor de terrenos</h1>
         <p>Consultá el valor oficial del suelo por dirección, coordenadas o desde el mapa.</p>
-        <p class="terr-cobertura">Valores de Córdoba y datos parcelarios de Buenos Aires y Mendoza. <a href="#fuentes-provinciales">Ver fuentes</a></p>
+        <p class="terr-cobertura">Valores de Córdoba, Tucumán y la ciudad de Salta. <a id="terr-ver-fuentes" href="#fuentes-provinciales">Ver cobertura y portales oficiales</a></p>
       </div>
       <section class="terr-dolar" id="terr-dolar" aria-labelledby="terr-dolar-titulo">
         <h2 id="terr-dolar-titulo">Dólar oficial</h2>
@@ -99,6 +99,7 @@
 
         <p class="estado terr-estado" id="terr-estado" role="status" hidden></p>
         <a class="terr-referencia" id="terr-referencia" hidden></a>
+        <p class="terr-dato" id="terr-referencia-instruccion" hidden></p>
         <ul class="terr-opciones" id="terr-direcciones" aria-label="Direcciones encontradas" hidden></ul>
         <ul class="terr-opciones" id="terr-parcelas" aria-label="Terrenos encontrados" hidden></ul>
 
@@ -108,12 +109,12 @@
           <p class="terr-dato terr-coordenadas-ficha" id="terr-coordenadas"></p>
           <p class="terr-dato" id="terr-detalle" hidden></p>
           <dl class="terr-valores" id="terr-valores" hidden>
-            <div>
-              <dt>Valor unitario del suelo</dt>
+            <div id="terr-valor-unitario">
+              <dt id="terr-titulo-unitario">Valor unitario del suelo</dt>
               <dd class="terr-precio" id="terr-precio"></dd>
               <dd class="terr-precio-secundario" id="terr-precio-secundario" hidden></dd>
             </div>
-            <div>
+            <div id="terr-valor-total">
               <dt id="terr-titulo-total">Valor total del terreno</dt>
               <dd class="terr-precio" id="terr-total"></dd>
               <dd class="terr-precio-secundario" id="terr-total-secundario" hidden></dd>
@@ -147,17 +148,10 @@
 
     <section class="terr-fuentes terr-panel" id="fuentes-provinciales" aria-labelledby="terr-titulo-fuentes">
       <h2 id="terr-titulo-fuentes">Fuentes provinciales</h2>
-      <div class="terr-fuentes-grid">
-        <div class="terr-fuente">
-          <h3>Córdoba</h3>
-          <p>Valor unitario oficial de la tierra libre de mejoras, con vigencia 2026.</p>
-          <p><a href="https://mapascordoba.gob.ar/viewer/mapa/614">Suelo urbano</a> · <a href="https://mapascordoba.gob.ar/viewer/mapa/615">Suelo rural</a></p>
-        </div>
-        <div class="terr-fuente">
-          <h3>Consultas oficiales de valuación</h3>
-          <ul id="terr-portales"></ul>
-        </div>
-      </div>
+      <details class="terr-fuentes-detalle" id="terr-fuentes-detalle">
+        <summary>Portales y cobertura de las 24 jurisdicciones</summary>
+        <ul class="terr-portales" id="terr-portales"></ul>
+      </details>
       <p class="terr-georef">Domicilios aproximados de <a href="https://www.argentina.gob.ar/georef">Georef</a> y <a href="https://developers.arcgis.com/rest/geocode/reverse-geocode/">Esri</a>. Conversión a dólares con la cotización publicada por el <a href="https://www.bcra.gob.ar/estadisticas-cambiarias/">BCRA</a>.</p>
     </section>
   </main>
