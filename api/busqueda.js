@@ -1,23 +1,21 @@
+import { cargarCatalogoTerritorial, normalizarNombre, recursos, urlGeoref } from '../fuentes.js';
+
 (() => {
   const buscador = document.querySelector('#buscador-api');
   const campo = document.querySelector('#nombre-api');
   const estado = document.querySelector('#estado-busqueda-api');
   const resultados = document.querySelector('#resultados-busqueda-api');
-  const jsonPorNombre = document.querySelector('#json-por-nombre');
   const maxResultados = 20;
 
   let indice;
   let revision = 0;
 
   function normalizar(nombre) {
-    return nombre.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return normalizarNombre(nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
   async function cargarIndice() {
-    const respuesta = await fetch('./territorio.json');
-    if (!respuesta.ok) throw new Error('Datos territoriales no disponibles');
-    const { provincias, departamentos, localidades } = await respuesta.json();
+    const { provincias, departamentos, localidades } = await cargarCatalogoTerritorial();
     const provinciaPorId = new Map(provincias.map(p => [p.id, p.nombre]));
     const departamentoPorId = new Map(departamentos.map(d => [d.id, d]));
 
@@ -26,14 +24,15 @@
       ...departamentos.map(d => registro(d, 'departamentos', `Departamento · ${provinciaPorId.get(d.provincia_id)}`)),
       ...localidades.map(l => {
         const departamento = departamentoPorId.get(l.departamento_id);
-        const provincia = provinciaPorId.get(departamento.provincia_id);
-        return registro(l, 'localidades', `Localidad · ${departamento.nombre}, ${provincia}`);
+        const provincia = provinciaPorId.get(l.provincia_id ?? departamento?.provincia_id);
+        const contexto = [departamento?.nombre, provincia].filter(Boolean).join(', ');
+        return registro(l, 'localidades', contexto ? `Localidad · ${contexto}` : 'Localidad');
       })
     ];
   }
 
   function registro({ id, nombre }, recurso, detalle) {
-    return { nombre, detalle, clave: normalizar(nombre), url: `./${recurso}/${id}.json` };
+    return { id, nombre, detalle, clave: normalizar(nombre), url: urlGeoref(recursos[recurso], { id }).href };
   }
 
   function enlaceResultado({ nombre, detalle, url }) {
@@ -53,7 +52,6 @@
     const actual = ++revision;
     const consulta = normalizar(campo.value);
     resultados.replaceChildren();
-    jsonPorNombre.hidden = true;
     estado.textContent = '';
     if (!consulta) return;
 
@@ -71,18 +69,13 @@
       const exactos = [];
       const parciales = [];
       for (const fila of registros) {
-        if (fila.clave === consulta) exactos.push(fila);
+        if (fila.clave === consulta || fila.id === consulta) exactos.push(fila);
         else if (fila.clave.includes(consulta)) parciales.push(fila);
       }
 
       const coincidencias = [...exactos, ...parciales];
       const visibles = coincidencias.slice(0, maxResultados);
       resultados.replaceChildren(...visibles.map(enlaceResultado));
-      if (exactos.length) {
-        jsonPorNombre.href = `./nombres/${consulta}.json`;
-        jsonPorNombre.hidden = false;
-      }
-
       const total = coincidencias.length;
       if (!total) estado.textContent = 'Sin coincidencias.';
       else if (total === 1) estado.textContent = '1 coincidencia.';

@@ -19,7 +19,8 @@
   <link rel="stylesheet" href="./leaflet/leaflet.css">
   <link rel="stylesheet" href="./estilos.css">
   <script defer src="./leaflet/leaflet.js"></script>
-  <script defer src="./mapa.js"></script>
+  <script defer src="./sqljs/sql-wasm-browser.js"></script>
+  <script type="module" src="./mapa.js"></script>
 </head>
 <body>
   <header class="barra">
@@ -110,15 +111,17 @@
           <div class="poblacion">
             <p class="poblacion-etiqueta" id="poblacion-etiqueta">Población estimada</p>
             <p class="poblacion-valor" id="poblacion-valor">—</p>
-            <p class="poblacion-fuente">
+            <p class="poblacion-fuente" hidden>
               <time id="poblacion-fecha"></time>
               <span aria-hidden="true">·</span>
-              <a id="poblacion-fuente" target="_blank" rel="noopener noreferrer"></a>
+              <a id="poblacion-fuente" href="https://api.worldpop.org/v3/documentation"
+                target="_blank" rel="noopener noreferrer">WorldPop</a>
             </p>
+            <p id="estado-estimacion" class="estado" role="status" hidden></p>
+            <button id="reintentar-estimacion" class="volver" type="button" hidden>Reintentar estimación</button>
           </div>
           <dl class="detalle">
-            <div><dt>Censo 2022</dt><dd id="censo">—</dd></div>
-            <div><dt>Densidad censal</dt><dd id="densidad">—</dd></div>
+            <div><dt>Densidad estimada</dt><dd id="densidad">—</dd></div>
             <div><dt>Superficie</dt><dd id="superficie">—</dd></div>
           </dl>
           <a id="google-maps" class="google-maps" target="_blank" rel="noopener noreferrer">

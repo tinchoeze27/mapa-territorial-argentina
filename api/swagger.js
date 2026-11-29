@@ -1,9 +1,8 @@
 SwaggerUIBundle({
-  url: './openapi.json',
+  url: './fuentes.openapi.json',
   dom_id: '#swagger-ui',
   layout: 'BaseLayout',
-  deepLinking: true,
   validatorUrl: null,
   defaultModelsExpandDepth: 0,
-  supportedSubmitMethods: ['get']
+  supportedSubmitMethods: ['get', 'post']
 });

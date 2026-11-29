@@ -1,12 +1,18 @@
 # Mapa territorial de Argentina
 
-Mapa interactivo con población, densidad y coordenadas de **24 jurisdicciones, 529 departamentos, partidos y comunas, y 4.023 localidades censales**. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
+Mapa interactivo con población estimada, densidad y coordenadas de provincias, departamentos, partidos, comunas y localidades censales de Argentina. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
 
-## API JSON
+## Consultas en vivo
 
-La pestaña **API** del mapa abre Swagger UI. Expandí una ruta y presioná **Try it out** y **Execute** para ver la respuesta. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/openapi.json)
+El mapa y el buscador consultan el catálogo territorial de Georef directamente. Cuando elegís una provincia, se consulta la estimación de WorldPop para esa jurisdicción. Para un departamento o localidad, el navegador lee el polígono que sirve Georef en formato GeoPackage y se lo envía a WorldPop. El mapa consulta el IGN para dibujar los límites provinciales.
 
-El buscador de la página API acepta nombres completos o parciales, con o sin tildes. La ruta por nombre exacto usa minúsculas, sin tildes y con guiones entre palabras. Devuelve todas las coincidencias agrupadas por nivel territorial.
+Las fichas muestran la estimación de población a la fecha interpolada entre los valores anuales que publica WorldPop. La densidad estimada usa la superficie del mismo cálculo. Si la serie termina, se muestra el valor y la fecha del último año disponible.
+
+La pestaña **API** permite buscar por nombre o código INDEC y probar consultas en los servicios públicos. Expandí una ruta y presioná **Try it out** y **Execute**. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI de las fuentes](api/fuentes.openapi.json)
+
+## Exportación del 28 de noviembre de 2026
+
+La exportación original conserva el Censo 2022 y las estimaciones que estaban publicadas en esa fecha. [Archivo completo](datos/territorio.json) · [Especificación OpenAPI de la exportación](api/openapi.json)
 
 | Consulta | Ejemplo |
 | --- | --- |
@@ -21,11 +27,7 @@ El buscador de la página API acepta nombres completos o parciales, con o sin ti
 | Localidad por ID | [`/api/localidades/14014010.json`](api/localidades/14014010.json) |
 | Datos completos | [`/api/territorio.json`](api/territorio.json) |
 
-Los códigos INDEC son cadenas con ceros iniciales. Las rutas son de lectura y devuelven archivos estáticos por HTTP. Para filtrar por distancia o por una parte del nombre desde otra aplicación, usá el JSON completo.
-
-## Datos
-
-El navegador lee [territorio.json](datos/territorio.json). La exportación contiene tres listas relacionadas por código INDEC, con población censal, estimación con fecha de referencia, superficie y coordenadas.
+Los códigos INDEC son cadenas con ceros iniciales. La exportación contiene tres listas relacionadas y las rutas devuelven archivos estáticos.
 
 | Lista | Relación |
 | --- | --- |
@@ -37,12 +39,12 @@ El navegador lee [territorio.json](datos/territorio.json). La exportación conti
 
 Desde la carpeta del repositorio, ejecutá `python3 -m http.server 8000` y abrí [127.0.0.1:8000](http://127.0.0.1:8000/). GitHub Pages publica los archivos de la raíz de `main`.
 
-Después de actualizar `datos/territorio.json`, ejecutá `python3 scripts/exportar-api.py` e incluí los JSON generados en el commit. Swagger UI 5.36.0 está incluido con su [licencia](api/swagger/LICENSE).
+Swagger UI 5.36.0 y sql.js 1.17.0 están incluidos con sus licencias. [Swagger UI](api/swagger/LICENSE) · [sql.js](sqljs/LICENSE)
 
 ## Fuentes
 
-- **INDEC.** Resultados definitivos del Censo 2022. Los datos locales corresponden a población en viviendas particulares. Las densidades usan la población censal y la superficie de cada unidad. [Resultados definitivos](https://www.indec.gob.ar/ftp/cuadros/poblacion/censo2022_indicadores_demograficos.pdf) · [REDATAM](https://redatam.indec.gob.ar/)
-- **INDEC.** Estimaciones provinciales y departamentales al 1 de julio de 2026. [Proyecciones y estimaciones](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24)
-- **WorldPop.** Estimaciones por polígono censal al 28 de noviembre de 2026, interpoladas entre los datos de enero de 2026 y 2027. Bondarenko y colaboradores (2025), WorldPop Global2 R2025A v1, 100 m, Universidad de Southampton. [Conjunto de datos](https://doi.org/10.5258/SOTON/WP00839) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Metodología](https://data.worldpop.org/repo/prj/Global_2015_2030/R2025A/doc/Global2_Release_Statement_R2025A_v1.pdf)
-- **Cartografía.** Superficies del Marco Geoestadístico Nacional del INDEC. Coordenadas de Georef para provincias y departamentos, y del INDEC para localidades. Los límites provinciales son una versión adaptada de Georef. [Marco Geoestadístico Nacional](https://portalgeoestadistico.indec.gob.ar/) · [Georef](https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia)
+- **INDEC.** Límites del Marco Geoestadístico Nacional. La exportación incluye resultados definitivos del Censo 2022 y proyecciones al 1 de julio de 2026. Los datos censales locales corresponden a población en viviendas particulares. [Geoservicios](https://www.indec.gob.ar/indec/web/Nivel4-Tema-1-16-188) · [Censo 2022](https://www.indec.gob.ar/ftp/cuadros/poblacion/censo2022_indicadores_demograficos.pdf) · [Proyecciones y estimaciones](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24)
+- **WorldPop.** Estimaciones de Bondarenko y colaboradores (2025), WorldPop Global2 R2025A v1, 100 m, Universidad de Southampton. [API](https://api.worldpop.org/v3/documentation) · [Conjunto de datos](https://doi.org/10.5258/SOTON/WP00839) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Metodología](https://data.worldpop.org/repo/prj/Global_2015_2030/R2025A/doc/Global2_Release_Statement_R2025A_v1.pdf)
+- **Georef.** Códigos, coordenadas y polígonos del IGN y del INDEC. [API](https://www.argentina.gob.ar/georef/referencia-completa-de-la-api) · [Fuentes](https://www.argentina.gob.ar/georef/fuentes-de-datos-utilizadas) · [Licencia](https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia)
+- **IGN.** Capa de provincias y CABA. [Servicio cartográfico](https://ide.ign.gob.ar/geoservicios/rest/services/servicio_fondos/MapServer/0)
 - **Mapa base.** Teselas de OpenStreetMap con Leaflet 1.9.4. [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Licencia de Leaflet](leaflet/LICENSE)

@@ -1,0 +1,151 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "API de Datos Territoriales",
+    "version": "2.0.0",
+    "description": "Consultá las fuentes públicas desde Swagger. Elegí una consulta y usá **Try it out** y **Execute** para enviar el pedido directamente al proveedor."
+  },
+  "servers": [{ "url": "https://apis.datos.gob.ar/georef/api/v2.0", "description": "Georef" }],
+  "tags": [
+    { "name": "Georef", "description": "Nombres, códigos INDEC y coordenadas del catálogo territorial." },
+    { "name": "IGN", "description": "Límites provinciales del Instituto Geográfico Nacional." },
+    { "name": "WorldPop", "description": "Estimaciones anuales de población, superficie y densidad." }
+  ],
+  "paths": {
+    "/provincias": {
+      "get": {
+        "tags": ["Georef"],
+        "operationId": "buscarProvincias",
+        "summary": "Buscar provincias por nombre o código",
+        "parameters": [
+          { "$ref": "#/components/parameters/Nombre" },
+          { "$ref": "#/components/parameters/Codigo" },
+          { "$ref": "#/components/parameters/Maximo" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Georef" } }
+      }
+    },
+    "/departamentos": {
+      "get": {
+        "tags": ["Georef"],
+        "operationId": "buscarDepartamentos",
+        "summary": "Buscar departamentos y filtrar por provincia",
+        "parameters": [
+          { "$ref": "#/components/parameters/Nombre" },
+          { "$ref": "#/components/parameters/Codigo" },
+          { "$ref": "#/components/parameters/Provincia" },
+          { "$ref": "#/components/parameters/Formato" },
+          { "$ref": "#/components/parameters/Maximo" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Georef" } }
+      }
+    },
+    "/localidades-censales": {
+      "get": {
+        "tags": ["Georef"],
+        "operationId": "buscarLocalidades",
+        "summary": "Buscar localidades censales",
+        "parameters": [
+          { "$ref": "#/components/parameters/Nombre" },
+          { "$ref": "#/components/parameters/Codigo" },
+          { "$ref": "#/components/parameters/Provincia" },
+          { "name": "departamento", "in": "query", "description": "Nombre o código INDEC del departamento.", "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/Formato" },
+          { "$ref": "#/components/parameters/Maximo" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Georef" } }
+      }
+    },
+    "/ubicacion": {
+      "get": {
+        "tags": ["Georef"],
+        "operationId": "consultarUbicacion",
+        "summary": "Encontrar la provincia y el departamento por coordenadas",
+        "parameters": [
+          { "name": "lat", "in": "query", "required": true, "schema": { "type": "number", "minimum": -90, "maximum": 90, "default": -31.41674 } },
+          { "name": "lon", "in": "query", "required": true, "schema": { "type": "number", "minimum": -180, "maximum": 180, "default": -64.18355 } }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Georef" } }
+      }
+    },
+    "/query": {
+      "get": {
+        "tags": ["IGN"],
+        "servers": [{ "url": "https://ide.ign.gob.ar/geoservicios/rest/services/servicio_fondos/MapServer/0" }],
+        "operationId": "consultarLimites",
+        "summary": "Obtener los polígonos de provincias y CABA",
+        "parameters": [
+          { "name": "where", "in": "query", "required": true, "schema": { "type": "string", "default": "1=1" } },
+          { "name": "outFields", "in": "query", "schema": { "type": "string", "default": "IN1,FNA" } },
+          { "name": "outSR", "in": "query", "schema": { "type": "integer", "default": 4326 } },
+          { "name": "f", "in": "query", "schema": { "type": "string", "default": "geojson" } },
+          { "name": "maxAllowableOffset", "in": "query", "schema": { "type": "number", "default": 0.01 } }
+        ],
+        "responses": { "200": { "description": "Colección GeoJSON en coordenadas WGS 84." } }
+      }
+    },
+    "/countries/ARG/units": {
+      "get": {
+        "tags": ["WorldPop"],
+        "servers": [{ "url": "https://api.worldpop.org/v3" }],
+        "operationId": "estimarProvincias",
+        "summary": "Obtener estimaciones por provincia",
+        "parameters": [
+          { "name": "years", "in": "query", "description": "Uno o más años separados por comas. Usá all para consultar toda la serie disponible.", "schema": { "type": "string", "default": "2026,2027" } }
+        ],
+        "responses": { "200": { "description": "Estimaciones agrupadas por jurisdicción." } }
+      }
+    },
+    "/population": {
+      "post": {
+        "tags": ["WorldPop"],
+        "servers": [{ "url": "https://api.worldpop.org/v3" }],
+        "operationId": "estimarPoblacion",
+        "summary": "Estimar población dentro de un polígono",
+        "description": "Ingresá un polígono en GeoJSON y elegí los años. El ejemplo consulta un área pequeña de Córdoba.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["geojson", "years"],
+                "properties": {
+                  "geojson": { "type": "object", "description": "Geometría, Feature o FeatureCollection GeoJSON. Las coordenadas se escriben como longitud y latitud." },
+                  "years": { "type": "array", "items": { "type": "integer" } }
+                }
+              },
+              "example": {
+                "geojson": { "type": "Polygon", "coordinates": [[[-64.20, -31.43], [-64.18, -31.43], [-64.18, -31.41], [-64.20, -31.41], [-64.20, -31.43]]] },
+                "years": [2026, 2027]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Superficie, población y densidad estimadas para los años solicitados." },
+          "413": { "description": "El área supera el tamaño que acepta la consulta." },
+          "429": { "description": "Se alcanzó el límite de consultas de WorldPop." }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Nombre": { "name": "nombre", "in": "query", "description": "Nombre completo o parcial.", "schema": { "type": "string" } },
+      "Codigo": { "name": "id", "in": "query", "description": "Código INDEC. Conservá los ceros iniciales.", "schema": { "type": "string" } },
+      "Provincia": { "name": "provincia", "in": "query", "description": "Nombre o código INDEC de la provincia.", "schema": { "type": "string" } },
+      "Formato": { "name": "formato", "in": "query", "description": "Elegí gpkg para descargar los polígonos como GeoPackage.", "schema": { "type": "string", "enum": ["json", "gpkg"], "default": "json" } },
+      "Maximo": { "name": "max", "in": "query", "description": "Cantidad máxima de resultados.", "schema": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 25 } }
+    },
+    "responses": {
+      "Georef": {
+        "description": "Datos territoriales devueltos por Georef.",
+        "content": {
+          "application/json": { "schema": { "type": "object" } },
+          "application/geopackage+sqlite3": { "schema": { "type": "string", "format": "binary" } }
+        }
+      }
+    }
+  }
+}

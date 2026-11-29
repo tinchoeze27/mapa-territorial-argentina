@@ -1,3 +1,5 @@
+import { cargarCatalogoTerritorial, cargarLimitesProvinciales, cargarPoblacion, normalizarNombre } from './fuentes.js';
+
 const porId = id => document.getElementById(id);
 const provincia = porId('provincia');
 const departamento = crearCombo(porId('departamento'), 'Toda la provincia', () => {
@@ -18,18 +20,11 @@ const raiz = document.documentElement;
 const temaOscuro = () => raiz.dataset.tema === 'oscuro';
 const niveles = { provincia: 'Provincia', departamento: 'Departamento', localidad: 'Localidad' };
 const zoomPorNivel = { provincia: 7, departamento: 9, localidad: 13 };
-const fuentes = {
-  indec: ['INDEC', 'https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24'],
-  censo: ['INDEC', 'https://www.indec.gob.ar/indec/web/Nivel4-Tema-2-41-165'],
-  worldpop: ['WorldPop', 'https://api.worldpop.org/v3/documentation']
-};
 
 let territorios;
 let animacionFicha;
-
-function normalizarNombre(texto) {
-  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-}
+let solicitudPoblacion;
+const estimaciones = new Map();
 
 function crearCombo(entrada, etiquetaSinSeleccion, cambiar) {
   const menu = entrada.parentElement.querySelector('.menu-combo');
@@ -241,7 +236,7 @@ function inicializarMapa() {
 
   const provincias = L.geoJSON(null, {
     style: estiloProvincia,
-    attribution: '<a href="https://www.argentina.gob.ar/georef/descarga-de-la-base-completa">Georef</a>',
+    attribution: '<a href="https://www.ign.gob.ar/NuestrasActividades/InformacionGeoespacial/ServiciosOGC">IGN</a>',
     onEachFeature(f, capa) {
       const titulo = document.createElement('span');
       titulo.textContent = f.properties.nombre;
@@ -307,13 +302,9 @@ function inicializarMapa() {
   vistaNacional();
   new ResizeObserver(() => mapa.invalidateSize({ pan: false })).observe(contenedor);
 
-  fetch('./provincias.geojson')
-    .then(res => {
-      if (!res.ok) throw new Error('No se pudieron cargar los límites provinciales');
-      return res.json();
-    })
+  cargarLimitesProvinciales()
     .then(datos => provincias.addData(datos))
-    .catch(error => console.error(error));
+    .catch(error => console.warn(error));
 
   return {
     actualizarTema() {
@@ -329,7 +320,7 @@ function inicializarMapa() {
         provinciaActiva = elegida;
         provincias.resetStyle();
         porId('ubicacion').textContent = lugar?.nombre ?? 'Argentina';
-        if (!lugar) {
+        if (!centro) {
           vistaNacional();
           return;
         }
@@ -372,39 +363,62 @@ function ficha(nivel, lugar, punto) {
   jerarquia.hidden = !padres.length;
   if (!lugar) return;
 
-  const tieneEstimacion = lugar.habitantes_estimados !== null;
-  const dato = lugar.habitantes_estimados ?? lugar.habitantes_2022;
-  const fuente = fuentes[tieneEstimacion ? (nivel === 'localidad' ? 'worldpop' : 'indec') : 'censo'];
-  const referencia = tieneEstimacion ? lugar.fecha_estimacion : '2022-05-18';
-  porId('poblacion-etiqueta').textContent = tieneEstimacion ? 'Población estimada' : 'Población censada';
-  porId('poblacion-valor').textContent = dato === null ? 'Sin dato' : numero.format(dato);
-  const time = porId('poblacion-fecha');
-  time.parentElement.hidden = dato === null;
-  if (dato !== null) {
-    time.dateTime = referencia;
-    time.textContent = fecha.format(new Date(referencia + 'T00:00:00Z'));
-    const enlace = porId('poblacion-fuente');
-    enlace.textContent = fuente[0];
-    enlace.href = fuente[1];
-  }
-
-  porId('censo').textContent = lugar.habitantes_2022 === null ? '—' : numero.format(lugar.habitantes_2022);
-  porId('densidad').textContent = lugar.densidad_hab_km2 === null ? '—' : decimal.format(lugar.densidad_hab_km2) + ' hab./km²';
-  porId('superficie').textContent = decimal.format(lugar.superficie_km2) + ' km²';
-
+  const enlace = porId('google-maps');
+  enlace.hidden = !punto;
+  if (!punto) return;
   const maps = new URL('https://www.google.com/maps/search/');
   maps.searchParams.set('api', '1');
   maps.searchParams.set('query', `${punto.latitud},${punto.longitud}`);
-  porId('google-maps').href = maps.href;
+  enlace.href = maps.href;
+}
+
+function mostrarEstimacion(datos, mensaje = '', permitirReintento = false) {
+  porId('poblacion-valor').textContent = datos ? numero.format(datos.poblacion) : '—';
+  porId('densidad').textContent = datos?.densidad != null ? decimal.format(datos.densidad) + ' hab./km²' : '—';
+  porId('superficie').textContent = Number.isFinite(datos?.superficie) ? decimal.format(datos.superficie) + ' km²' : '—';
+  const time = porId('poblacion-fecha');
+  time.parentElement.hidden = !datos;
+  if (datos) {
+    time.dateTime = datos.fecha;
+    time.textContent = fecha.format(new Date(datos.fecha + 'T00:00:00Z'));
+  }
+  const aviso = porId('estado-estimacion');
+  aviso.textContent = mensaje;
+  aviso.hidden = !mensaje;
+  porId('reintentar-estimacion').hidden = !permitirReintento;
+}
+
+async function actualizarEstimacion(nivel, lugar) {
+  solicitudPoblacion?.abort();
+  if (!lugar) return;
+  solicitudPoblacion = new AbortController();
+  const { signal } = solicitudPoblacion;
+  const clave = `${nivel}:${lugar.id}`;
+  try {
+    if (!estimaciones.has(clave)) {
+      mostrarEstimacion(null, 'Consultando WorldPop…');
+      const datos = await cargarPoblacion(nivel, lugar, signal);
+      if (signal.aborted) return;
+      estimaciones.set(clave, datos);
+    }
+    const datos = estimaciones.get(clave);
+    mostrarEstimacion(datos, datos ? '' : 'WorldPop no ofrece una estimación para esta área.');
+  } catch (error) {
+    if (signal.aborted) return;
+    console.warn(error);
+    mostrarEstimacion(null, 'No se pudo consultar la estimación.', true);
+  }
 }
 
 function actualizar() {
   const [nivel, lugar] = seleccion();
   // Para la vista provincial de Tierra del Fuego, Ushuaia queda en la zona poblada.
-  const punto = nivel === 'provincia' && lugar.id === '94'
+  const centro = nivel === 'provincia' && lugar.id === '94'
     ? territorios.localidades.get('94015020') ?? lugar
     : lugar;
+  const punto = Number.isFinite(centro?.latitud) && Number.isFinite(centro?.longitud) ? centro : null;
   ficha(nivel, lugar, punto);
+  actualizarEstimacion(nivel, lugar);
   if (mapa) mapa.enfocar(nivel, lugar, punto);
   else porId('ubicacion').textContent = lugar?.nombre ?? 'Argentina';
   animacionFicha?.cancel();
@@ -421,9 +435,7 @@ async function cargarTerritorio() {
   estado.textContent = 'Cargando datos territoriales…';
   reintentar.hidden = true;
   try {
-    const respuesta = await fetch('./datos/territorio.json');
-    if (!respuesta.ok) throw new Error('El archivo de datos no está disponible');
-    const datos = await respuesta.json();
+    const datos = await cargarCatalogoTerritorial();
     for (const filas of Object.values(datos)) filas.sort((a, b) => textos.compare(a.nombre, b.nombre));
     territorios = {
       provincias: new Map(datos.provincias.map(fila => [fila.id, fila])),
@@ -440,7 +452,7 @@ async function cargarTerritorio() {
     estado.hidden = true;
   } catch (error) {
     console.error(error);
-    estado.textContent = 'No se pudieron cargar los datos territoriales.';
+    estado.textContent = 'No se pudieron consultar los datos de Georef.';
     reintentar.hidden = false;
   }
 }
@@ -471,4 +483,5 @@ porId('reiniciar').addEventListener('click', () => {
   actualizar();
 });
 reintentar.addEventListener('click', cargarTerritorio);
+porId('reintentar-estimacion').addEventListener('click', () => actualizarEstimacion(...seleccion()));
 cargarTerritorio();
