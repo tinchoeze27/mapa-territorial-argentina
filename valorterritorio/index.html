@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compará el precio publicado de terrenos en venta por provincia y CABA, en dólares por metro cuadrado.">
+  <title>Valor de terrenos en Argentina | Datos Territoriales</title>
+  <script>
+    (() => {
+      let tema;
+      try { tema = localStorage.getItem('mapa-territorial-tema'); } catch {}
+      document.documentElement.dataset.tema = tema === 'claro' || tema === 'oscuro'
+        ? tema
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+    })();
+  </script>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../leaflet/leaflet.css">
+  <link rel="stylesheet" href="../estilos.css">
+  <link rel="stylesheet" href="./terrenos.css">
+  <script defer src="../leaflet/leaflet.js"></script>
+  <script type="module" src="./terrenos.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <a class="marca marca-terrenos" href="../" aria-label="Datos Territoriales, inicio">
+      <span class="marca-icono" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/>
+          <circle cx="12" cy="10" r="2.4"/>
+        </svg>
+      </span>
+      <span>Datos Territoriales</span>
+    </a>
+    <nav class="acciones-barra" aria-label="Navegación principal">
+      <a class="volver" href="../">Mapa poblacional</a>
+      <button class="volver boton-tema" id="tema-terrenos" type="button" aria-pressed="false"
+        aria-label="Modo oscuro" title="Modo oscuro">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16.8 11.1A7 7 0 0 1 8.9 3.2a7 7 0 1 0 7.9 7.9Z"/>
+        </svg>
+        <span>Modo oscuro</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="terr-main">
+    <div class="terr-intro">
+      <h1>Valor de terrenos</h1>
+      <p>Mediana de precios de oferta por provincia, en dólares por metro cuadrado.</p>
+      <div class="terr-fuente">
+        <a href="https://tulugar.com/es/datos">Fuente: TuLugar (tulugar.com)</a>
+        <a href="https://tulugar.com/es/metodologia">Metodología</a>
+        <span id="terr-fecha-contenedor" hidden>Fuente consultada el <time id="terr-fecha"></time></span>
+      </div>
+    </div>
+
+    <div class="terr-columnas">
+      <section class="terr-panel terr-panel-mapa" aria-labelledby="terr-titulo-mapa">
+        <div class="terr-mapa-cabecera">
+          <h2 id="terr-titulo-mapa">Mapa de precios</h2>
+          <button class="volver" id="terr-vista" type="button" disabled>Vista nacional</button>
+        </div>
+        <div class="terr-visor">
+          <div class="mapa" id="terr-mapa" aria-label="Mapa de precios por provincia" aria-describedby="terr-leyenda"></div>
+          <p class="estado-mapa" id="terr-estado-mapa" role="status">Cargando límites provinciales…</p>
+        </div>
+        <div class="terr-leyenda" id="terr-leyenda">
+          <span>USD/m²</span>
+          <ul>
+            <li><i class="rango-bajo" aria-hidden="true"></i>Menos de 40</li>
+            <li><i class="rango-medio" aria-hidden="true"></i>40 a menos de 80</li>
+            <li><i class="rango-alto" aria-hidden="true"></i>80 a menos de 150</li>
+            <li><i class="rango-superior" aria-hidden="true"></i>150 o más</li>
+            <li><i class="rango-sin-dato" aria-hidden="true"></i>Sin referencia</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="terr-panel terr-comparacion" aria-labelledby="terr-titulo-lista">
+        <div class="terr-lista-cabecera">
+          <h2 id="terr-titulo-lista">Provincias y CABA</h2>
+          <p id="terr-cobertura" hidden></p>
+        </div>
+
+        <div class="terr-ficha" id="terr-ficha" aria-live="polite" hidden>
+          <h3 id="terr-provincia"></h3>
+          <p class="terr-precio" id="terr-precio"></p>
+          <p class="terr-avisos" id="terr-avisos"></p>
+        </div>
+
+        <div class="terr-filtros" id="terr-filtros" hidden>
+          <label for="terr-buscar">Buscar jurisdicción
+            <input id="terr-buscar" type="search" placeholder="Ej. Córdoba" spellcheck="false" autocomplete="off">
+          </label>
+          <label for="terr-orden">Ordenar por
+            <select id="terr-orden">
+              <option value="nombre">Nombre</option>
+              <option value="mayor">Mayor precio</option>
+              <option value="menor">Menor precio</option>
+            </select>
+          </label>
+        </div>
+        <p class="estado terr-estado" id="terr-estado" role="status">Consultando precios de oferta…</p>
+        <button class="volver" id="terr-reintentar" type="button" hidden>Reintentar</button>
+        <div class="terr-tabla-contenedor" id="terr-tabla" hidden>
+          <table aria-labelledby="terr-titulo-lista">
+            <thead><tr><th scope="col">Jurisdicción</th><th scope="col">USD/m²</th><th scope="col">Avisos</th></tr></thead>
+            <tbody id="terr-filas"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

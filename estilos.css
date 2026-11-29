@@ -154,6 +154,15 @@ a { color: var(--enlace); }
   line-height: 1.5;
 }
 
+.enlace-terrenos {
+  display: inline-flex;
+  gap: .35rem;
+  margin-top: .6rem;
+  font-size: .875rem;
+  font-weight: 650;
+  text-underline-offset: .19em;
+}
+
 .filtros {
   display: grid;
   gap: .72rem;

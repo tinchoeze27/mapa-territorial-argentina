@@ -2,7 +2,7 @@
 
 Mapa interactivo con población estimada, densidad y coordenadas de provincias, departamentos, partidos, comunas y localidades censales de Argentina. Buscá por nombre, consultá la ficha del lugar y abrí sus coordenadas en Google Maps.
 
-[Abrir el mapa](https://tinchoeze27.github.io/mapa-territorial-argentina/) · [Probar las consultas en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/)
+[Abrir el mapa](https://tinchoeze27.github.io/mapa-territorial-argentina/) · [Valor de terrenos](https://tinchoeze27.github.io/mapa-territorial-argentina/valorterritorio/) · [Probar las consultas en Swagger](https://tinchoeze27.github.io/mapa-territorial-argentina/api/)
 
 ## APIs y fuentes de datos
 
@@ -17,6 +17,12 @@ Mapa interactivo con población estimada, densidad y coordenadas de provincias, 
 El mapa interpola los valores anuales de WorldPop para estimar la población a la fecha de consulta. Si la serie termina, muestra el valor y la fecha del último año disponible. Cada ficha indica la fuente y la fecha de cada dato de población. [Metodología de WorldPop](https://data.worldpop.org/repo/prj/Global_2015_2030/R2025A/doc/Global2_Release_Statement_R2025A_v1.pdf)
 
 Leaflet 1.9.4 carga las imágenes del mapa base desde `tile.openstreetmap.org`. El botón **Abrir en Google Maps** usa un enlace con la latitud y longitud elegidas. [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Licencia de Leaflet](leaflet/LICENSE)
+
+## Valor de terrenos
+
+La página `/valorterritorio/` compara la mediana de precios publicados de terrenos en venta en USD/m² y la cantidad de avisos relevados por provincia y CABA. Los límites provinciales se consultan al IGN. En Tierra del Fuego el mapa de precios cubre la Isla Grande y las islas cercanas, según la cobertura de la fuente. [Fuente: TuLugar (tulugar.com)](https://tulugar.com/es/datos) · [Metodología](https://tulugar.com/es/metodologia)
+
+La página consulta los datos de TuLugar mediante un Worker, con una caché de hasta una hora. El campo `consultado_en` indica cuándo consultó la fuente el Worker. [API de valores](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio) · [Código del Worker](valorterritorio/worker/)
 
 ## Probar la API
 
