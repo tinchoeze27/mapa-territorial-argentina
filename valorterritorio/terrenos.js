@@ -143,14 +143,26 @@ function tipoTerreno(resultado) {
   return resultado.tipo === 'urbano' ? 'Suelo urbano' : 'Suelo rural';
 }
 
+function importes(montoArs, montoUsd, unidad = '') {
+  if (montoArs == null) return [];
+  const pesos = numero.format(montoArs) + ' ARS' + unidad;
+  if (montoUsd == null) return [pesos];
+  return [numero.format(montoUsd) + ' USD' + unidad, pesos];
+}
+
 function precioTerreno(resultado) {
-  return numero.format(resultado.monto) + ' ' + resultado.moneda + '/' + resultado.unidad;
+  return importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad).join(' · ');
 }
 
 function escribir(id, texto) {
   const elemento = porId(id);
   elemento.textContent = texto;
   elemento.hidden = !texto;
+}
+
+function escribirImportes(id, [principal = 'Sin valor publicado', secundario = '']) {
+  escribir(id, principal);
+  escribir(id + '-secundario', secundario);
 }
 
 function mostrarUbicacion(ubicacion, direccion) {
@@ -190,12 +202,10 @@ function mostrarFicha(resultado, tipoCambio) {
   escribir('detalle', datos.join(' · ') || resultado.precision);
   if (resultado.tipo === 'rural' && datos.length) porId('detalle').append(' · Valor unitario de una celda de 25 ha');
   porId('valores').hidden = false;
-  escribir('precio', precioTerreno(resultado));
-  escribir('precio-usd', resultado.monto_usd == null ? '' : numero.format(resultado.monto_usd) + ' USD/' + resultado.unidad);
+  escribirImportes('precio', importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad));
   const catastral = resultado.tipo_total === 'avaluo_catastral';
   escribir('titulo-total', catastral ? 'Valuación catastral del terreno' : 'Total estimado del terreno');
-  escribir('total', resultado.total_ars == null ? 'Sin valor publicado' : numero.format(resultado.total_ars) + ' ARS');
-  escribir('total-usd', resultado.total_usd == null ? '' : numero.format(resultado.total_usd) + ' USD');
+  escribirImportes('total', importes(resultado.total_ars, resultado.total_usd));
   escribir('formula', catastral
     ? 'Valor de tierra informado por Catastro' + (resultado.vigencia_total ? ' · Vigente desde el '
       + fecha.format(new Date(resultado.vigencia_total)) : '')

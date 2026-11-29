@@ -142,7 +142,7 @@
   line-height: 1.12;
   letter-spacing: -.044em;
 }
-.terr-usd { margin: .18rem 0 0; color: var(--enlace); font-size: .98rem; font-weight: 670; }
+.terr-precio-secundario { margin: .18rem 0 0; color: var(--secundario); font-size: .98rem; font-weight: 650; }
 .terr-coordenadas-ficha { font-variant-numeric: tabular-nums; }
 .terr-dato { margin: .3rem 0 0; color: var(--secundario); font-size: .84rem; line-height: 1.35; }
 .terr-ficha-enlaces { display: flex; flex-wrap: wrap; gap: .4rem .8rem; margin: .68rem 0 0; font-size: .82rem; }
@@ -174,7 +174,11 @@
   background: #0b6959;
   box-shadow: 0 0 0 4px rgb(10 77 64 / .25);
 }
-.terr-mapa-tooltip { font: 650 .82rem system-ui, sans-serif; }
+.terr-mapa-tooltip {
+  max-width: min(19rem, 72vw);
+  font: 650 .82rem system-ui, sans-serif;
+  white-space: normal;
+}
 
 .terr-fuentes { margin-top: clamp(.9rem, 2vw, 1.6rem); }
 .terr-fuentes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1.4rem; margin-top: .68rem; }
