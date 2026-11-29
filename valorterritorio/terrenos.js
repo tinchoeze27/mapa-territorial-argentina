@@ -1,7 +1,7 @@
 import {
   buscarDirecciones, buscarDomicilioAproximado, consultarCotizacion, consultarUbicacion,
   listarProvincias, parsearCoordenadas, referenciasProvinciales
-} from './consultas.js?v=4';
+} from './consultas.js?v=5';
 
 const claveTema = 'mapa-territorial-tema';
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -152,6 +152,7 @@ function mostrarOpciones(lista, opciones, etiqueta, elegir, seleccionable = fals
 
 function tipoTerreno(resultado) {
   if (resultado.tipo === 'catastral') return 'Parcela catastral';
+  if (resultado.tipo === 'base_fiscal') return 'Base fiscal del suelo';
   if (resultado.tipo === 'rango_referencia') return 'Referencia municipal del suelo';
   return resultado.tipo === 'urbano' ? 'Suelo urbano' : 'Suelo rural';
 }
@@ -247,6 +248,7 @@ function mostrarFuente(registro) {
 
 function mostrarFicha(resultado, tipoCambio) {
   const rango = resultado.rango_unitario;
+  const baseFiscal = resultado.tipo === 'base_fiscal';
   const datos = [
     (resultado.nomenclatura || resultado.padron) && etiquetaParcela(resultado),
     Number.isFinite(resultado.superficie_m2) && numero.format(resultado.superficie_m2) + ' m² de terreno'
@@ -257,8 +259,9 @@ function mostrarFicha(resultado, tipoCambio) {
   if (resultado.tipo === 'rural' && datos.length) porId('detalle').append(' · Valor unitario de una celda de 25 ha');
   porId('valores').hidden = false;
   if (porId('valor-unitario')) porId('valor-unitario').hidden = resultado.monto == null && !rango;
-  if (porId('valor-total')) porId('valor-total').hidden = Boolean(rango);
-  if (porId('titulo-unitario')) escribir('titulo-unitario', rango ? 'Rango de referencia por m²' : 'Valor unitario del suelo');
+  if (porId('valor-total')) porId('valor-total').hidden = Boolean(rango) || baseFiscal;
+  if (porId('titulo-unitario')) escribir('titulo-unitario', rango ? 'Rango de referencia por m²'
+    : baseFiscal ? 'Valor unitario básico de la tierra' : 'Valor unitario del suelo');
   if (rango) escribirImportes('precio', importesRango(rango));
   else if (resultado.monto != null) {
     escribirImportes('precio', importes(resultado.monto, resultado.monto_usd, '/' + resultado.unidad));
@@ -270,7 +273,10 @@ function mostrarFicha(resultado, tipoCambio) {
     ? 'Valor de tierra informado por Catastro' + (resultado.vigencia_total ? ' · Vigente desde el '
       + fecha.format(new Date(resultado.vigencia_total)) : '')
     : resultado.total_ars != null ? 'Valor unitario × superficie de la parcela' : '');
-  escribir('vigencia', rango ? 'Mapa municipal de diagnóstico · ' + resultado.estudio : resultado.vigencia_desde
+  escribir('vigencia', baseFiscal ? [
+    'Base de cálculo de la valuación fiscal.',
+    resultado.fecha_actualizacion && 'Registro actualizado el ' + fecha.format(new Date(resultado.fecha_actualizacion)) + '.'
+  ].filter(Boolean).join(' ') : rango ? 'Mapa municipal de diagnóstico · ' + resultado.estudio : resultado.vigencia_desde
     ? 'Valor unitario · Estudio ' + resultado.estudio + ' · Vigente desde el '
       + fecha.format(new Date(resultado.vigencia_desde))
     : 'Catastro no informa la fecha de vigencia de este importe.');
@@ -286,16 +292,20 @@ function mostrarFicha(resultado, tipoCambio) {
 
 function mostrarCatastro(registros, ubicacion, cercanas) {
   parcelas = L.layerGroup().addTo(mapa);
+  const esArba = ubicacion.provincia?.id === '06';
   const opciones = registros.map(registro =>
     L.geoJSON(registro.geometria, { style: estiloParcela, bubblingMouseEvents: false }).addTo(parcelas)
   );
   function seleccionar(indice) {
     const registro = registros[indice];
     opciones.forEach((capa, i) => capa.setStyle(i === indice ? estiloActivo : estiloParcela));
-    const catastro = identificarParcela(registro);
-    const superficie = registro.superficie_m2 > 0 ? ' · ' + numero.format(registro.superficie_m2) + ' m² de terreno' : '';
     escribir('tipo', 'Parcela catastral');
-    escribir('detalle', catastro + superficie);
+    escribir('detalle', [
+      identificarParcela(registro, esArba),
+      !esArba && registro.nomenclatura && registro.partida && 'Partida ' + registro.partida,
+      registro.plano && 'Plano ' + registro.plano,
+      registro.superficie_m2 > 0 && numero.format(registro.superficie_m2) + ' m² de terreno'
+    ].filter(Boolean).join(' · '));
     if (registro.direccion) escribir('lugar', registro.direccion + ', ' + nombreLugar(ubicacion) + ' · Domicilio catastral');
     for (const [i, boton] of [...porId('parcelas').querySelectorAll('button')].entries()) {
       boton.setAttribute('aria-pressed', String(i === indice));
@@ -305,18 +315,20 @@ function mostrarCatastro(registros, ubicacion, cercanas) {
   opciones.forEach((capa, i) => capa.on('click', () => seleccionar(i)));
   if (cercanas || registros.length > 1) {
     mostrarOpciones(porId('parcelas'), registros, registro =>
-      registro.direccion ? registro.direccion + ' · ' + identificarParcela(registro) : identificarParcela(registro),
+      [registro.direccion, identificarParcela(registro, esArba)].filter(Boolean).join(' · '),
     seleccionar, true);
   } else {
     seleccionar(0);
   }
 }
 
-function identificarParcela(registro) {
+function identificarParcela(registro, esArba) {
   if (registro.matricula) return 'Matrícula ' + registro.matricula;
   const partida = String(registro.partida ?? '');
-  if (partida) return 'Partida ' + partida.slice(0, 3) + '–' + partida.slice(3);
-  return 'Nomenclatura ' + registro.nomenclatura;
+  if (esArba && partida) return 'Partida ' + partida.slice(0, 3) + '–' + partida.slice(3);
+  if (registro.nomenclatura) return 'Nomenclatura ' + registro.nomenclatura;
+  if (partida) return 'Partida ' + partida;
+  return 'Parcela';
 }
 
 function mostrarResultados(datos, direccion) {
@@ -328,6 +340,7 @@ function mostrarResultados(datos, direccion) {
       solo_catastro: 'Catastro publicó la parcela. La valuación se consulta en el portal oficial.',
       catastro_cercano: 'Elegí una parcela cercana. La valuación se consulta en el portal oficial.',
       sin_cobertura: 'Consultá la valuación en el portal oficial de ' + ubicacion.provincia?.nombre + '.',
+      sin_parcela: 'El catastro no devolvió una parcela para este punto. Probá haciendo clic dentro de un terreno.',
       fuente_no_disponible: 'El servicio de valuación no respondió. Consultá el portal oficial.',
       fuera_de_cobertura: 'El punto está fuera de la cobertura de Georef.',
       sin_valor: 'La fuente no devolvió un valor para ese punto. Probá haciendo clic dentro de un terreno.'

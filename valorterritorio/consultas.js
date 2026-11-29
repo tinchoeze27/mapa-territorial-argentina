@@ -1,5 +1,7 @@
 import { urlGeoref } from '../fuentes.js';
-import { referenciasProvinciales } from './referencias.js?v=2';
+import { consultarParcelasArcgis, consultarWfs, leerJson } from './geoservicios.js';
+import { catastrosAdicionales } from './parcelario.js';
+import { referenciasProvinciales } from './referencias.js?v=3';
 
 export { referenciasProvinciales };
 
@@ -44,16 +46,6 @@ export function parsearCoordenadas(latitud, longitud) {
   return { lat, lon };
 }
 
-async function leerJson(url, signal) {
-  const limite = AbortSignal.timeout(9000);
-  const respuesta = await fetch(url, {
-    headers: { Accept: 'application/json' },
-    signal: signal ? AbortSignal.any([signal, limite]) : limite
-  });
-  if (!respuesta.ok) throw new Error(new URL(url).hostname + ' devolvió HTTP ' + respuesta.status);
-  return respuesta.json();
-}
-
 export async function listarProvincias(signal) {
   const { provincias } = await leerJson(urlGeoref('provincias', {
     campos: 'id,nombre,centroide', max: 24, orden: 'nombre'
@@ -73,27 +65,6 @@ export async function buscarDirecciones(direccion, localidad, provincia, signal)
     }
   }
   return [...porPunto.values()];
-}
-
-async function consultarWfs(servicio, capa, punto, signal, radio = 0) {
-  // El SRS del punto debe indicarse en el filtro porque las capas pueden usar una proyección local.
-  const propiedad = '<ogc:PropertyName>' + (capa.campoGeometria ?? 'geom') + '</ogc:PropertyName>';
-  const geometria = '<gml:Point srsName="EPSG:4326"><gml:coordinates>'
-    + punto.lon + ',' + punto.lat + '</gml:coordinates></gml:Point>';
-  const condicion = radio
-    ? '<ogc:DWithin>' + propiedad + geometria + '<ogc:Distance units="m">' + radio + '</ogc:Distance></ogc:DWithin>'
-    : '<ogc:Intersects>' + propiedad + geometria + '</ogc:Intersects>';
-  const filtro = '<ogc:Filter xmlns:ogc="http://www.opengis.net/ogc" xmlns:gml="http://www.opengis.net/gml">'
-    + condicion + '</ogc:Filter>';
-  const url = new URL(servicio);
-  url.search = new URLSearchParams({
-    service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: capa.nombre,
-    srsName: 'EPSG:4326', outputFormat: 'application/json', maxFeatures: radio ? 20 : 8,
-    propertyName: capa.propiedades, filter: filtro
-  });
-  const datos = await leerJson(url, signal);
-  if (!Array.isArray(datos.features)) throw new Error(url.hostname + ' no devolvió una colección.');
-  return datos.features;
 }
 
 async function consultarCapa(tipo, punto, signal, radio) {
@@ -245,21 +216,8 @@ async function consultarValoresCiudadSalta(punto, signal) {
   return [...resultados.values()];
 }
 
-async function consultarParcelasArcgis(servicio, campos, punto, signal, radio) {
-  const url = new URL(servicio);
-  url.search = new URLSearchParams({
-    geometry: punto.lon + ',' + punto.lat,
-    geometryType: 'esriGeometryPoint',
-    inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects',
-    outFields: campos, returnGeometry: true, f: 'geojson',
-    resultRecordCount: 20, ...(radio && { distance: radio, units: 'esriSRUnit_Meter' })
-  });
-  const datos = await leerJson(url, signal);
-  if (!Array.isArray(datos.features)) throw new Error(url.hostname + ' no devolvió una colección.');
-  return datos.features;
-}
-
-async function catastroMendozaPorDepartamento(punto, signal, radio, departamento) {
+async function catastroMendozaPorDepartamento(punto, signal, radio, { departamento }) {
+  if (!departamento) return [];
   if (departamento === 'Capital') {
     const municipales = await consultarParcelasArcgis(catastroMendoza, 'par_nomenclatura,calle,numero', punto, signal, radio)
       .catch(() => []);
@@ -282,6 +240,14 @@ async function catastroMendozaPorDepartamento(punto, signal, radio, departamento
     mapa: servicio
   }));
 }
+
+const catastros = {
+  ...catastrosAdicionales,
+  '06': catastroBuenosAires,
+  '50': catastroMendozaPorDepartamento,
+  '66': catastroSalta
+};
+const catastrosConRadio = new Set(['06', '22', '30', '50', '58', '62', '66']);
 
 export async function buscarDomicilioAproximado(punto, signal) {
   const url = new URL('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode');
@@ -350,21 +316,45 @@ export async function consultarUbicacion(punto, { signal, direccionAproximada = 
     if (rangos.length) return { estado: 'encontrado', ubicacion, ...await convertirValores(rangos, signal) };
   }
   if (provincia?.id !== '14') {
-    const obtenerCatastro = provincia?.id === '06' ? catastroBuenosAires
-      : provincia?.id === '66' ? catastroSalta
-      : provincia?.id === '50' && ubicacion.departamento ? catastroMendozaPorDepartamento
-        : null;
-    let parcelas = obtenerCatastro ? await obtenerCatastro(punto, signal, 0, ubicacion.departamento).catch(() => null) : [];
-    const cercanas = obtenerCatastro && direccionAproximada && parcelas?.length === 0;
-    if (cercanas) parcelas = await obtenerCatastro(punto, signal, 25, ubicacion.departamento).catch(() => null);
+    const obtenerCatastro = catastros[provincia?.id];
+    const referencia = referenciasProvinciales[provincia?.id] ?? null;
+    async function buscarParcelas(radio) {
+      if (!obtenerCatastro) return [];
+      try {
+        return await obtenerCatastro(punto, signal, radio, ubicacion);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        console.warn(error.message);
+        return null;
+      }
+    }
+    let parcelas = await buscarParcelas(0);
+    const cercanas = direccionAproximada && catastrosConRadio.has(provincia?.id) && parcelas?.length === 0;
+    if (cercanas) parcelas = await buscarParcelas(25);
+    if (provincia?.id === '58' && parcelas?.length) {
+      const bases = parcelas.filter(parcela => parcela.valor_unitario_basico_ars_m2 != null).map(parcela => ({
+        ...parcela,
+        tipo: 'base_fiscal',
+        monto: parcela.valor_unitario_basico_ars_m2,
+        moneda: 'ARS',
+        unidad: 'm²',
+        precision: 'Parcela urbana',
+        total_ars: null,
+        tipo_total: null
+      }));
+      if (bases.length) return {
+        estado: cercanas ? 'parcelas_cercanas' : 'encontrado',
+        ubicacion, referencia, ...await convertirValores(bases, signal)
+      };
+    }
     return {
       estado: parcelas?.length ? (cercanas ? 'catastro_cercano' : 'solo_catastro')
-        : provincia ? 'sin_cobertura' : 'fuera_de_cobertura',
+        : obtenerCatastro ? 'sin_parcela' : provincia ? 'sin_cobertura' : 'fuera_de_cobertura',
       ubicacion,
       resultados: [],
       parcelas: parcelas ?? [],
       catastro_no_disponible: parcelas === null,
-      referencia: referenciasProvinciales[provincia?.id] ?? null
+      referencia
     };
   }
 

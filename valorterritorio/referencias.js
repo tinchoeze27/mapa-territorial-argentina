@@ -2,8 +2,8 @@ export const referenciasProvinciales = {
   '02': {
     nombre: 'Ciudad de Buenos Aires',
     texto: 'AGIP · Valuación fiscal por partida',
-    instrucciones: 'Consultá con el número de partida de la propiedad.',
-    cobertura: 'portal',
+    instrucciones: 'El mapa consulta el código catastral, la partida matriz y la superficie. Para la valuación fiscal, usá el número de partida en AGIP.',
+    cobertura: 'parcelas',
     url: 'https://buenosaires.gob.ar/tramites/inmobiliarioabl-consulta-de-valuacion-fiscal-homogenea-vfh'
   },
   '06': {
@@ -37,8 +37,8 @@ export const referenciasProvinciales = {
   '22': {
     nombre: 'Chaco',
     texto: 'SIT Chaco · Mapa catastral',
-    instrucciones: 'Ubicá la parcela en el mapa provincial para identificarla.',
-    cobertura: 'portal',
+    instrucciones: 'Consultá la nomenclatura en la base urbana y rural de 2021 que sirve el SIT provincial.',
+    cobertura: 'parcelas',
     url: 'https://sit.chaco.gob.ar/visualizador_baseterritorial'
   },
   '26': {
@@ -51,8 +51,8 @@ export const referenciasProvinciales = {
   '30': {
     nombre: 'Entre Ríos',
     texto: 'ATER · Visor catastral',
-    instrucciones: 'Identificá la parcela por partida o plano. Los valores básicos se publican en la normativa de ATER.',
-    cobertura: 'portal',
+    instrucciones: 'Encontrá la partida y el plano en el mapa. Los valores básicos se publican en la normativa de ATER.',
+    cobertura: 'parcelas',
     url: 'https://visor.ater.gob.ar/'
   },
   '34': {
@@ -92,23 +92,23 @@ export const referenciasProvinciales = {
   },
   '54': {
     nombre: 'Misiones',
-    texto: 'Dirección de Catastro · Mapas y trámites',
-    instrucciones: 'Buscá la parcela o consultá los informes disponibles en Catastro.',
-    cobertura: 'portal',
-    url: 'https://www.catastro.misiones.gov.ar/'
+    texto: 'Dirección General de Catastro · Visor parcelario',
+    instrucciones: 'El mapa consulta la nomenclatura y la partida disponibles. El visor oficial permite buscar por nomenclatura y abrir el informe parcelario.',
+    cobertura: 'parcelas',
+    url: 'https://www.mapa.catastro.misiones.gov.ar/mapaCatastro/'
   },
   '58': {
     nombre: 'Neuquén',
     texto: 'Catastro · Valuaciones fiscales históricas',
-    instrucciones: 'Ingresá la nomenclatura catastral completa y verificá la vigencia del importe.',
-    cobertura: 'portal',
+    instrucciones: 'El mapa consulta la parcela y el valor unitario básico urbano donde está publicado. Consultá la valuación histórica por nomenclatura.',
+    cobertura: 'valores',
     url: 'https://dpc.neuquen.gov.ar/Home/ValuacionesFiscales'
   },
   '62': {
     nombre: 'Río Negro',
     texto: 'Recaudación Tributaria · Valuación fiscal',
-    instrucciones: 'El portal provincial ofrece el acceso con clave fiscal.',
-    cobertura: 'portal',
+    instrucciones: 'Consultá la nomenclatura y la superficie disponible en el mapa. Para la valuación fiscal, ingresá con clave fiscal.',
+    cobertura: 'parcelas',
     url: 'https://portal2.rionegro.gov.ar/?contID=13788'
   },
   '66': {
@@ -163,8 +163,8 @@ export const referenciasProvinciales = {
   '94': {
     nombre: 'Tierra del Fuego',
     texto: 'AREF · Revalúo inmobiliario rural 2026',
-    instrucciones: 'Consultá en AREF la resolución provincial de revalúo de la planta rural.',
-    cobertura: 'portal',
+    instrucciones: 'El mapa consulta las parcelas urbanas y rurales de AREF. La normativa oficial informa el revalúo de la planta rural.',
+    cobertura: 'parcelas',
     url: 'https://www.aref.gob.ar/resolucion-general-aref-n-677-26.htm'
   }
 };

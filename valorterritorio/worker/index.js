@@ -25,7 +25,7 @@ export default {
     if (ruta === rutaValores && !url.search) {
       return responder({
         fuente: 'IDECOR, catastros provinciales y Municipalidad de Salta',
-        cobertura: 'Valores de Córdoba, Tucumán y la ciudad de Salta. Datos parcelarios de Buenos Aires, Mendoza y Salta. Portales oficiales para las 24 jurisdicciones.',
+        cobertura: 'Consultas en vivo de valor del suelo o datos parcelarios según la jurisdicción. El listado indica la cobertura y el acceso oficial de las 24 jurisdicciones.',
         jurisdicciones: Object.entries(referenciasProvinciales).map(([id, datos]) => ({ id, ...datos })),
         por_coordenadas: rutaValores + '/ubicacion?lat=-31.1137&lon=-64.4838',
         por_direccion: rutaValores + '/ubicacion?direccion=Buenos+Aires+100&localidad=Cordoba&provincia=14'

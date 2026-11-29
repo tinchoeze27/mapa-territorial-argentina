@@ -2,7 +2,7 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "Consultá las fuentes territoriales, de población y de valor del suelo desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**. El Worker de INDEC sirve las proyecciones oficiales y los conteos de localidades extraídos de REDATAM."
   },
   "externalDocs": {
@@ -33,7 +33,7 @@
     },
     {
       "name": "Valor de terrenos",
-      "description": "Valores de suelo de Córdoba, Tucumán y la ciudad de Salta. Datos parcelarios, portales oficiales de las 24 jurisdicciones y cotizaciones del BCRA.",
+      "description": "Valores de suelo, bases fiscales y datos parcelarios consultados en vivo. El índice incluye la cobertura y el portal oficial de las 24 jurisdicciones.",
       "externalDocs": { "description": "APIs consultadas por el proyecto", "url": "https://github.com/tinchoeze27/mapa-territorial-argentina#apis-de-terrenos" }
     }
   ],
@@ -233,7 +233,7 @@
         "servers": [{ "url": "https://valorterritorio.mezequiel27.workers.dev" }],
         "operationId": "consultarValorSuelo",
         "summary": "Consultar el valor oficial del suelo por ubicación",
-        "description": "Ingresá lat y lon, o bien direccion con provincia y localidad opcionales. Probá lat=-31.1137 y lon=-64.4838 en Córdoba, lat=-26.8023589 y lon=-65.2118239 en Tucumán o lat=-24.7768 y lon=-65.40125 en la ciudad de Salta. El BCRA aporta la cotización para convertir entre ARS y USD. Georef identifica la jurisdicción y aproxima los domicilios.",
+        "description": "Ingresá lat y lon, o bien direccion con provincia y localidad opcionales. Probá lat=-27.369 y lon=-55.8934 para obtener la parcela en Posadas, o lat=-38.9548 y lon=-68.0601 para obtener el valor unitario básico urbano en Neuquén. Georef identifica la jurisdicción y aproxima los domicilios. El BCRA aporta la cotización para convertir entre ARS y USD.",
         "parameters": [
           { "name": "lat", "in": "query", "description": "Latitud en grados decimales.", "schema": { "type": "number", "minimum": -90, "maximum": 90 } },
           { "name": "lon", "in": "query", "description": "Longitud en grados decimales.", "schema": { "type": "number", "minimum": -180, "maximum": 180 } },
@@ -253,7 +253,7 @@
                   "properties": {
                     "estado": {
                       "type": "string",
-                      "enum": ["encontrado", "parcelas_cercanas", "solo_catastro", "catastro_cercano", "elegir_direccion", "sin_direccion", "sin_valor", "sin_cobertura", "fuente_no_disponible", "fuera_de_cobertura"]
+                      "enum": ["encontrado", "parcelas_cercanas", "solo_catastro", "catastro_cercano", "elegir_direccion", "sin_direccion", "sin_valor", "sin_parcela", "sin_cobertura", "fuente_no_disponible", "fuera_de_cobertura"]
                     },
                     "ubicacion": { "type": "object", "description": "Coordenadas, jurisdicción, calle y altura cuando están disponibles." },
                     "direccion": { "type": "string", "description": "Domicilio normalizado por Georef para búsquedas por dirección con una coincidencia." },
@@ -274,7 +274,7 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "tipo": { "type": "string", "enum": ["urbano", "rural", "catastral", "rango_referencia"] },
+                          "tipo": { "type": "string", "enum": ["urbano", "rural", "catastral", "rango_referencia", "base_fiscal"] },
                           "monto": { "type": "number", "nullable": true, "description": "Valor unitario en ARS cuando la fuente publica un importe único." },
                           "monto_usd": { "type": "number", "nullable": true, "description": "Valor unitario convertido a USD." },
                           "unidad": { "type": "string", "nullable": true, "enum": ["m²", "ha", null] },
@@ -294,13 +294,34 @@
                           "total_usd": { "type": "number", "nullable": true, "description": "Total convertido a USD con la cotización publicada por el BCRA." },
                           "tipo_total": { "type": "string", "nullable": true, "enum": ["estimado", "avaluo_catastral", null] },
                           "vigencia_total": { "type": "string", "format": "date", "nullable": true, "description": "Fecha de vigencia del avalúo catastral cuando Catastro la informa." },
+                          "fecha_actualizacion": { "type": "string", "format": "date", "nullable": true, "description": "Fecha de actualización del registro catastral cuando está disponible." },
                           "fuente": { "type": "string" },
                           "vigencia_desde": { "type": "string", "format": "date" },
                           "geometria": { "type": "object", "description": "Geometría de la fuente en GeoJSON." }
                         }
                       }
                     },
-                    "parcelas": { "type": "array", "items": { "type": "object" }, "description": "Datos catastrales de Buenos Aires, Mendoza o Salta." },
+                    "parcelas": {
+                      "type": "array",
+                      "description": "Datos públicos de la parcela según la cobertura de la jurisdicción.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "nomenclatura": { "type": "string", "nullable": true },
+                          "matricula": { "type": "string", "nullable": true },
+                          "partida": { "type": "string", "nullable": true },
+                          "plano": { "type": "string", "nullable": true },
+                          "codigo_departamento": { "type": "string", "nullable": true },
+                          "estado_catastral": { "type": "string", "nullable": true },
+                          "superficie_m2": { "type": "number", "nullable": true },
+                          "direccion": { "type": "string", "nullable": true },
+                          "fecha_actualizacion": { "type": "string", "format": "date", "nullable": true },
+                          "geometria": { "type": "object", "description": "Geometría parcelaria GeoJSON en WGS 84." },
+                          "fuente": { "type": "string" },
+                          "mapa": { "type": "string", "format": "uri" }
+                        }
+                      }
+                    },
                     "catastro_no_disponible": { "type": "boolean", "description": "Indica que falló la consulta al catastro provincial." },
                     "referencia": { "$ref": "#/components/schemas/ReferenciaTerrenos" }
                   }
