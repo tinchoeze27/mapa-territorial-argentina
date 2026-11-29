@@ -74,7 +74,7 @@ export const referenciasProvinciales = {
     texto: 'Catastro · Buscador de partidas',
     instrucciones: 'Ubicá la parcela por su número de partida catastral.',
     cobertura: 'portal',
-    url: 'https://catastro.lapampa.gob.ar/'
+    url: 'https://catastro.lapampa.gob.ar/visor_de_partidas/Buscador_de_partidas.html'
   },
   '46': {
     nombre: 'La Rioja',
@@ -155,10 +155,10 @@ export const referenciasProvinciales = {
   },
   '90': {
     nombre: 'Tucumán',
-    texto: 'OMITUC · Valor catastral por padrón',
-    instrucciones: 'Ingresá el padrón en OMITUC. El mapa muestra el valor de la tierra donde hay registros.',
+    texto: 'Catastro Tucumán · Visor por padrón',
+    instrucciones: 'Identificá la parcela con su número de padrón en el visor oficial. Este mapa muestra el valor de la tierra donde hay registros.',
     cobertura: 'valores',
-    url: 'https://catastrotucuman.gov.ar/2025/12/01/omituc/'
+    url: 'https://aplicaciones.catastrotucuman.gov.ar/publicmap.html'
   },
   '94': {
     nombre: 'Tierra del Fuego',

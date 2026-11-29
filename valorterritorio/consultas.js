@@ -1,5 +1,5 @@
 import { urlGeoref } from '../fuentes.js';
-import { referenciasProvinciales } from './referencias.js';
+import { referenciasProvinciales } from './referencias.js?v=2';
 
 export { referenciasProvinciales };
 

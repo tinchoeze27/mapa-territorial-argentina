@@ -1,7 +1,7 @@
 import {
   buscarDirecciones, buscarDomicilioAproximado, consultarCotizacion, consultarUbicacion,
   listarProvincias, parsearCoordenadas, referenciasProvinciales
-} from './consultas.js?v=3';
+} from './consultas.js?v=4';
 
 const claveTema = 'mapa-territorial-tema';
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
