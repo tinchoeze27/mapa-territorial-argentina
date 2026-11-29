@@ -2,13 +2,14 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.0.0",
-    "description": "Consultá las fuentes públicas desde Swagger. Elegí una consulta y usá **Try it out** y **Execute** para enviar el pedido directamente al proveedor."
+    "version": "2.1.0",
+    "description": "Consultá las fuentes territoriales y de población desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**."
   },
   "servers": [{ "url": "https://apis.datos.gob.ar/georef/api/v2.0", "description": "Georef" }],
   "tags": [
     { "name": "Georef", "description": "Nombres, códigos INDEC y coordenadas del catálogo territorial." },
     { "name": "IGN", "description": "Límites provinciales del Instituto Geográfico Nacional." },
+    { "name": "INDEC", "description": "Proyecciones oficiales de población al 1 de julio de cada año." },
     { "name": "WorldPop", "description": "Estimaciones anuales de población, superficie y densidad." }
   ],
   "paths": {
@@ -84,6 +85,44 @@
         "responses": { "200": { "description": "Colección GeoJSON en coordenadas WGS 84." } }
       }
     },
+    "/api/indec/provincias/{id}": {
+      "get": {
+        "tags": ["INDEC"],
+        "servers": [{ "url": "https://indec-territorio.mezequiel27.workers.dev" }],
+        "operationId": "proyeccionIndecProvincia",
+        "summary": "Consultar la población oficial de una provincia",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "Código INDEC de provincia o CABA con sus ceros iniciales.", "schema": { "type": "string", "pattern": "^[0-9]{2}$" }, "example": "14" },
+          { "name": "anio", "in": "query", "description": "Año de referencia. Por defecto, el año en curso en Argentina.", "schema": { "type": "integer", "minimum": 2022, "maximum": 2040 }, "example": 2026 }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Indec" },
+          "400": { "description": "Código o año inválido." },
+          "404": { "description": "No hay proyección para ese código y año." },
+          "502": { "description": "La consulta al INDEC falló." },
+          "503": { "description": "El servicio de proyecciones no está configurado." }
+        }
+      }
+    },
+    "/api/indec/departamentos/{id}": {
+      "get": {
+        "tags": ["INDEC"],
+        "servers": [{ "url": "https://indec-territorio.mezequiel27.workers.dev" }],
+        "operationId": "proyeccionIndecDepartamento",
+        "summary": "Consultar la población oficial de un departamento",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "Código INDEC de departamento, partido o comuna con sus ceros iniciales.", "schema": { "type": "string", "pattern": "^[0-9]{5}$" }, "example": "14014" },
+          { "name": "anio", "in": "query", "description": "Año de referencia. Por defecto, el año en curso en Argentina.", "schema": { "type": "integer", "minimum": 2022, "maximum": 2035 }, "example": 2026 }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Indec" },
+          "400": { "description": "Código o año inválido." },
+          "404": { "description": "No hay proyección para ese código y año." },
+          "502": { "description": "La consulta al INDEC falló." },
+          "503": { "description": "El servicio de proyecciones no está configurado." }
+        }
+      }
+    },
     "/countries/ARG/units": {
       "get": {
         "tags": ["WorldPop"],
@@ -139,6 +178,24 @@
       "Maximo": { "name": "max", "in": "query", "description": "Cantidad máxima de resultados.", "schema": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 25 } }
     },
     "responses": {
+      "Indec": {
+        "description": "Estimación o proyección del INDEC, en habitantes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["id", "nombre", "habitantes_estimados", "fecha_estimacion", "fuente_estimacion"],
+              "properties": {
+                "id": { "type": "string" },
+                "nombre": { "type": "string" },
+                "habitantes_estimados": { "type": "integer", "minimum": 0 },
+                "fecha_estimacion": { "type": "string", "format": "date" },
+                "fuente_estimacion": { "type": "string", "enum": ["INDEC"] }
+              }
+            }
+          }
+        }
+      },
       "Georef": {
         "description": "Datos territoriales devueltos por Georef.",
         "content": {

@@ -2,6 +2,7 @@ import { poligonoGeoPackage } from './geopackage.js';
 
 const georefBase = 'https://apis.datos.gob.ar/georef/api/v2.0/';
 const worldPopBase = 'https://api.worldpop.org/v3/';
+const indecBase = 'https://indec-territorio.mezequiel27.workers.dev/api/indec/';
 const provinciasIgn = 'https://ide.ign.gob.ar/geoservicios/rest/services/servicio_fondos/MapServer/0/';
 export const recursos = {
   provincias: 'provincias',
@@ -109,6 +110,23 @@ async function geometriaGeoref(nivel, id, signal) {
 function fechaActual() {
   const partes = fechaLocal.formatToParts(new Date());
   return ['year', 'month', 'day'].map(tipo => partes.find(p => p.type === tipo).value).join('-');
+}
+
+export async function cargarPoblacionIndec(nivel, id, signal) {
+  const recurso = nivel === 'provincia' ? 'provincias' : 'departamentos';
+  const anio = fechaActual().slice(0, 4);
+  const url = crearUrl(indecBase, `${recurso}/${id}`, { anio });
+  try {
+    const datos = await leerJson(url, { signal });
+    if (datos.id !== id || !Number.isSafeInteger(datos.habitantes_estimados)
+      || datos.habitantes_estimados < 0 || datos.fecha_estimacion !== `${anio}-07-01`) {
+      throw new Error('Estimación del INDEC inválida');
+    }
+    return datos;
+  } catch (error) {
+    if (error.estado === 404) return null;
+    throw error;
+  }
 }
 
 async function periodoWorldPop() {

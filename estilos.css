@@ -307,6 +307,13 @@ dd {
   font-variant-numeric: tabular-nums;
 }
 
+.detalle time {
+  display: block;
+  color: var(--secundario);
+  font-size: .8rem;
+  font-weight: 400;
+}
+
 .poblacion { margin-top: .75rem; }
 .poblacion p { margin: 0; }
 .poblacion-etiqueta { color: var(--secundario); font-size: .875rem; }

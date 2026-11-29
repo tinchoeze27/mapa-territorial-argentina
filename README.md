@@ -8,6 +8,8 @@ El mapa y el buscador consultan el catálogo territorial de Georef directamente.
 
 Las fichas muestran la estimación de población a la fecha interpolada entre los valores anuales que publica WorldPop. La densidad estimada usa la superficie del mismo cálculo. Si la serie termina, se muestra el valor y la fecha del último año disponible.
 
+Las fichas de provincia y departamento también consultan la proyección oficial del INDEC al 1 de julio. Un Worker de Cloudflare autentica la consulta al INDEC y devuelve el nombre, la población y la fecha de referencia. [API del Worker](https://indec-territorio.mezequiel27.workers.dev/) · [Proyecciones del INDEC](https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24)
+
 La pestaña **API** permite buscar por nombre o código INDEC y probar consultas en los servicios públicos. Expandí una ruta y presioná **Try it out** y **Execute**. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI de las fuentes](api/fuentes.openapi.json)
 
 ## Exportación del 28 de noviembre de 2026

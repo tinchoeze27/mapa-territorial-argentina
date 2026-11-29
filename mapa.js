@@ -1,4 +1,4 @@
-import { cargarCatalogoTerritorial, cargarLimitesProvinciales, cargarPoblacion, normalizarNombre } from './fuentes.js';
+import { cargarCatalogoTerritorial, cargarLimitesProvinciales, cargarPoblacion, cargarPoblacionIndec, normalizarNombre } from './fuentes.js';
 
 const porId = id => document.getElementById(id);
 const provincia = porId('provincia');
@@ -24,6 +24,7 @@ const zoomPorNivel = { provincia: 7, departamento: 9, localidad: 13 };
 let territorios;
 let animacionFicha;
 let solicitudPoblacion;
+let solicitudIndec;
 const estimaciones = new Map();
 
 function crearCombo(entrada, etiquetaSinSeleccion, cambiar) {
@@ -410,6 +411,32 @@ async function actualizarEstimacion(nivel, lugar) {
   }
 }
 
+async function actualizarEstimacionIndec(nivel, lugar) {
+  solicitudIndec?.abort();
+  const bloque = porId('estimacion-indec');
+  bloque.hidden = !lugar || nivel === 'localidad';
+  if (bloque.hidden) return;
+
+  solicitudIndec = new AbortController();
+  const { signal } = solicitudIndec;
+  const valor = porId('indec-valor');
+  const referencia = porId('indec-fecha');
+  valor.textContent = 'Consultando…';
+  referencia.hidden = true;
+  try {
+    const datos = await cargarPoblacionIndec(nivel, lugar.id, signal);
+    if (signal.aborted) return;
+    valor.textContent = datos ? numero.format(datos.habitantes_estimados) : 'Sin dato';
+    if (datos) {
+      referencia.dateTime = datos.fecha_estimacion;
+      referencia.textContent = fecha.format(new Date(datos.fecha_estimacion + 'T00:00:00Z'));
+      referencia.hidden = false;
+    }
+  } catch {
+    if (!signal.aborted) valor.textContent = 'No disponible';
+  }
+}
+
 function actualizar() {
   const [nivel, lugar] = seleccion();
   // Para la vista provincial de Tierra del Fuego, Ushuaia queda en la zona poblada.
@@ -419,6 +446,7 @@ function actualizar() {
   const punto = Number.isFinite(centro?.latitud) && Number.isFinite(centro?.longitud) ? centro : null;
   ficha(nivel, lugar, punto);
   actualizarEstimacion(nivel, lugar);
+  actualizarEstimacionIndec(nivel, lugar);
   if (mapa) mapa.enfocar(nivel, lugar, punto);
   else porId('ubicacion').textContent = lugar?.nombre ?? 'Argentina';
   animacionFicha?.cancel();
