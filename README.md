@@ -20,9 +20,11 @@ Leaflet 1.9.4 carga las imágenes del mapa base desde `tile.openstreetmap.org`. 
 
 ## Valor de terrenos
 
-La página `/valorterritorio/` compara la mediana de precios publicados de terrenos en venta en USD/m² y la cantidad de avisos relevados por provincia y CABA. Los límites provinciales se consultan al IGN. En Tierra del Fuego el mapa de precios cubre la Isla Grande y las islas cercanas, según la cobertura de la fuente. [Fuente: TuLugar (tulugar.com)](https://tulugar.com/es/datos) · [Metodología](https://tulugar.com/es/metodologia)
+La página `/valorterritorio/` consulta el **valor unitario oficial de la tierra libre de mejoras** en Córdoba. El navegador consulta los geoservicios WFS de IDECOR y Catastro Córdoba para el punto elegido. Las capas del estudio 2025, vigentes desde el 1 de enero de 2026, publican el valor urbano por parcela en ARS/m² y el rural por celdas de 25 hectáreas en ARS/ha. [Mapa urbano](https://mapascordoba.gob.ar/viewer/mapa/614) · [Mapa rural](https://mapascordoba.gob.ar/viewer/mapa/615) · [Resolución 23/2025](https://www.catastrocordoba.gob.ar/wp-content/uploads/2026/01/resolucion_23_2025_actualizacion_de_valores_de_la_tierra_2.pdf)
 
-La página consulta los datos de TuLugar mediante un Worker, con una caché de hasta una hora. El campo `consultado_en` indica cuándo consultó la fuente el Worker. [API de valores](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio) · [Código del Worker](valorterritorio/worker/)
+Georef convierte las direcciones en coordenadas aproximadas e identifica la jurisdicción de un punto. Si una dirección cae fuera de una parcela urbana, la página permite elegir entre las parcelas con valor publicado dentro de 30 metros. La consulta en línea cubre Córdoba. La sección de fuentes provinciales enlaza los portales de ATM Mendoza, ARBA y AGIP. [Georef · Normalización de direcciones](https://www.argentina.gob.ar/georef/normalizacion-de-direcciones)
+
+La API JSON recibe `lat` y `lon`, o `direccion` y `localidad` de Córdoba. Devuelve el estado de la consulta, el valor unitario, la geometría donde aplica y la fuente. Una búsqueda puede devolver varias direcciones o parcelas para que el usuario elija. [Consulta por coordenadas](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?lat=-31.1137&lon=-64.4838) · [Consulta por dirección](https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio/ubicacion?direccion=Buenos%20Aires%20100&localidad=Cordoba) · [Código del Worker](valorterritorio/worker/)
 
 ## Probar la API
 

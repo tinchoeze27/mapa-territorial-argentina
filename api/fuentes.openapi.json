@@ -2,8 +2,8 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.2.0",
-    "description": "Consultá las fuentes territoriales y de población desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**. El Worker de INDEC sirve las proyecciones oficiales y los conteos de localidades extraídos de REDATAM."
+    "version": "2.3.0",
+    "description": "Consultá las fuentes territoriales, de población y de valor del suelo desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**. El Worker de INDEC sirve las proyecciones oficiales y los conteos de localidades extraídos de REDATAM."
   },
   "externalDocs": {
     "description": "APIs y fuentes de datos del proyecto",
@@ -30,6 +30,11 @@
       "name": "WorldPop",
       "description": "Estimaciones anuales de población, superficie y densidad.",
       "externalDocs": { "description": "Documentación de WorldPop", "url": "https://api.worldpop.org/v3/documentation" }
+    },
+    {
+      "name": "IDECOR",
+      "description": "Valor unitario de la tierra libre de mejoras en Córdoba.",
+      "externalDocs": { "description": "Geoservicios de IDECOR", "url": "https://www.idecor.gob.ar/web-service-y-apis/" }
     }
   ],
   "paths": {
@@ -177,6 +182,26 @@
           },
           "400": { "description": "Código de localidad inválido." },
           "404": { "description": "No hay un conteo censal disponible para ese código." }
+        }
+      }
+    },
+    "/api/valorterritorio/ubicacion": {
+      "get": {
+        "tags": ["IDECOR"],
+        "servers": [{ "url": "https://valorterritorio.mezequiel27.workers.dev" }],
+        "operationId": "consultarValorSuelo",
+        "summary": "Consultar el valor oficial del suelo por ubicación",
+        "description": "Ingresá las coordenadas o una dirección y localidad de Córdoba. Para probar coordenadas usá lat=-31.1137 y lon=-64.4838. La tierra urbana se informa en ARS/m² por parcela y la rural en ARS/ha por celda de 25 ha. Las direcciones se ubican de forma aproximada con Georef.",
+        "parameters": [
+          { "name": "lat", "in": "query", "description": "Latitud en grados decimales.", "schema": { "type": "number", "minimum": -90, "maximum": 90 } },
+          { "name": "lon", "in": "query", "description": "Longitud en grados decimales.", "schema": { "type": "number", "minimum": -180, "maximum": 180 } },
+          { "name": "direccion", "in": "query", "description": "Calle y altura. Por ejemplo, Buenos Aires 100.", "schema": { "type": "string", "maxLength": 160 } },
+          { "name": "localidad", "in": "query", "description": "Localidad censal de Córdoba. Por ejemplo, Córdoba.", "schema": { "type": "string", "maxLength": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Estado de la consulta y valores por parcela o celda, con vigencia, fuente y geometría. Si hay varias direcciones o parcelas, devuelve las opciones disponibles." },
+          "400": { "description": "Ingresá lat y lon o direccion y localidad." },
+          "502": { "description": "La consulta a las fuentes oficiales falló." }
         }
       }
     },

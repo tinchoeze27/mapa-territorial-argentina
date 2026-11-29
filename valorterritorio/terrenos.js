@@ -1,226 +1,284 @@
-import { cargarLimitesProvinciales, normalizarNombre } from '../fuentes.js';
+import { buscarDirecciones, consultarUbicacion, parsearCoordenadas, referenciasProvinciales } from './consultas.js';
 
-const apiPrecios = 'https://valorterritorio.mezequiel27.workers.dev/api/valorterritorio';
 const claveTema = 'mapa-territorial-tema';
-const preferenciaTema = matchMedia('(prefers-color-scheme: dark)');
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
 const numero = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const fecha = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Cordoba',
-  dateStyle: 'short',
-  timeStyle: 'short'
+  timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 const porId = id => document.getElementById('terr-' + id);
-const capas = new Map();
-let provincias = new Map();
-let seleccion = '14';
+const L = window.L;
+const estiloParcela = { color: '#168b70', weight: 2, fillOpacity: .19 };
+const estiloActivo = { color: '#078e68', weight: 3, fillOpacity: .38 };
 let mapa;
-let paleta;
-
-function leerPaleta() {
-  const estilo = getComputedStyle(document.documentElement);
-  const colores = ['bajo', 'medio', 'alto', 'superior', 'sin-dato'];
-  return {
-    precios: colores.map(rango => estilo.getPropertyValue('--precio-' + rango).trim()),
-    borde: estilo.getPropertyValue('--limite-precio').trim(),
-    bordeActivo: estilo.getPropertyValue('--limite-activo').trim()
-  };
-}
-
-function aplicarTema(oscuro) {
-  const boton = document.getElementById('tema-terrenos');
-  document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
-  boton.setAttribute('aria-pressed', String(oscuro));
-  paleta = leerPaleta();
-  pintarMapa();
-}
+let parcelas;
+let pin;
+let consulta;
 
 function activarTema() {
+  const sistema = matchMedia('(prefers-color-scheme: dark)');
+  const boton = document.getElementById('tema-terrenos');
   let temaManual = false;
   try { temaManual = ['claro', 'oscuro'].includes(localStorage.getItem(claveTema)); } catch {}
-  aplicarTema(document.documentElement.dataset.tema === 'oscuro');
-  document.getElementById('tema-terrenos').addEventListener('click', () => {
+
+  function aplicar(oscuro) {
+    document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
+    boton.setAttribute('aria-pressed', String(oscuro));
+  }
+
+  aplicar(document.documentElement.dataset.tema === 'oscuro');
+  boton.addEventListener('click', () => {
     const oscuro = document.documentElement.dataset.tema !== 'oscuro';
     temaManual = true;
     try { localStorage.setItem(claveTema, oscuro ? 'oscuro' : 'claro'); } catch {}
-    aplicarTema(oscuro);
+    aplicar(oscuro);
   });
-  preferenciaTema.addEventListener('change', evento => {
-    if (!temaManual) aplicarTema(evento.matches);
+  sistema.addEventListener('change', evento => {
+    if (!temaManual) aplicar(evento.matches);
   });
 }
 
-function rangoPrecio(precio) {
-  if (precio == null) return 4;
-  if (precio < 40) return 0;
-  if (precio < 80) return 1;
-  if (precio < 150) return 2;
-  return 3;
+function iniciarMapa() {
+  mapa = L.map(porId('mapa'), { zoomControl: false, scrollWheelZoom: false, minZoom: 3, maxZoom: 19 });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(mapa);
+  mapa.attributionControl.setPrefix(false);
+  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
+
+  const vistaCordoba = () => mapa.fitBounds([[-35.1, -65.8], [-29.5, -61.7]], { padding: [15, 15], animate: false });
+  vistaCordoba();
+  porId('vista').addEventListener('click', vistaCordoba);
+  mapa.on('click', evento => {
+    usarModo('coordenadas');
+    buscarPunto({ lat: evento.latlng.lat, lon: evento.latlng.lng }, iniciarConsulta(), { desdeMapa: true });
+  });
 }
 
-function precioConUnidad(precio) {
-  return precio == null ? 'Sin referencia' : numero.format(precio) + ' USD/m²';
-}
-
-function pintarMapa() {
-  for (const [id, capa] of capas) {
-    const precio = provincias.get(id)?.usd_m2;
-    const activa = id === seleccion && provincias.has(id);
-    capa.setStyle({
-      color: activa ? paleta.bordeActivo : paleta.borde,
-      weight: activa ? 2.5 : 1,
-      fillOpacity: .85,
-      fillColor: paleta.precios[rangoPrecio(precio)]
-    });
-    if (activa) capa.bringToFront();
+function usarModo(modo) {
+  for (const opcion of ['direccion', 'coordenadas']) {
+    const activa = opcion === modo;
+    porId('modo-' + opcion).setAttribute('aria-pressed', String(activa));
+    porId('form-' + opcion).hidden = !activa;
   }
 }
 
-function limitarGeometriaFueguina(provincia) {
-  if (String(provincia.id) !== '94' || provincia.geometry.type !== 'MultiPolygon') return;
-  // La cobertura de TuLugar abarca la Isla Grande y las islas cercanas.
-  provincia.geometry.coordinates = provincia.geometry.coordinates.filter(([contorno]) =>
-    contorno.every(([longitud, latitud]) =>
-      longitud >= -69 && longitud <= -63.5 && latitud >= -56 && latitud <= -52
-    )
-  );
+function estado(texto) {
+  const aviso = porId('estado');
+  aviso.textContent = texto;
+  aviso.hidden = !texto;
 }
 
-async function iniciarMapa() {
-  try {
-    const L = window.L;
-    const limites = L.latLngBounds([[-55.1, -74], [-21.6, -53.1]]);
-    mapa = L.map(porId('mapa'), {
-      zoomControl: false, scrollWheelZoom: false, zoomSnap: .25, minZoom: 2, maxZoom: 11
-    });
-    const vistaNacional = () => mapa.fitBounds(limites, { padding: [18, 16], animate: false });
-    vistaNacional();
-    L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 11,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(mapa);
-    mapa.attributionControl.setPrefix(false);
-    mapa.attributionControl.addAttribution('<a href="https://www.ign.gob.ar/">IGN</a>');
-    porId('vista').disabled = false;
-    porId('vista').addEventListener('click', vistaNacional);
-
-    const geometria = await cargarLimitesProvinciales();
-    geometria.features.forEach(limitarGeometriaFueguina);
-    L.geoJSON(geometria, {
-      onEachFeature(provincia, capa) {
-        const id = String(provincia.id).padStart(2, '0');
-        capas.set(id, capa);
-        capa.bindTooltip(() => {
-          const etiqueta = document.createElement('span');
-          const fila = provincias.get(id);
-          etiqueta.textContent = fila ? fila.nombre + ' · ' + precioConUnidad(fila.usd_m2) : provincia.properties.nombre;
-          return etiqueta;
-        }, { sticky: true });
-        capa.on('click', evento => {
-          seleccionar(id, false);
-          capa.openTooltip(evento.latlng);
-        });
-      }
-    }).addTo(mapa);
-    pintarMapa();
-    porId('estado-mapa').hidden = true;
-  } catch (error) {
-    porId('estado-mapa').textContent = 'No se pudieron cargar los límites provinciales.';
-    console.warn(error);
-  }
+function estadoMapa(texto) {
+  const aviso = porId('mensaje-mapa');
+  aviso.textContent = texto;
+  aviso.hidden = !texto;
 }
 
-function seleccionar(id, desdeTabla) {
-  const fila = provincias.get(id);
-  if (!fila) return;
-  seleccion = id;
-  porId('provincia').textContent = fila.nombre;
-  porId('precio').textContent = precioConUnidad(fila.usd_m2);
-  porId('avisos').textContent = fila.avisos == null
-    ? 'Cantidad de avisos sin publicar'
-    : numero.format(fila.avisos) + (fila.avisos === 1 ? ' aviso relevado' : ' avisos relevados');
-  porId('ficha').hidden = false;
-  for (const boton of porId('filas').querySelectorAll('button')) {
-    boton.setAttribute('aria-pressed', String(boton.dataset.provincia === id));
+function limpiarResultados() {
+  porId('ficha').hidden = true;
+  porId('referencia').hidden = true;
+  for (const id of ['direcciones', 'parcelas']) {
+    porId(id).replaceChildren();
+    porId(id).hidden = true;
   }
-  pintarMapa();
-
-  const capa = capas.get(id);
-  if (desdeTabla && capa) {
-    mapa.panInside(capa.getBounds().getCenter(), { padding: [24, 24], animate: !movimientoReducido.matches });
-  }
+  parcelas?.remove();
+  pin?.remove();
+  parcelas = null;
+  pin = null;
+  estadoMapa('');
 }
 
-function renderizarTabla() {
-  const termino = normalizarNombre(porId('buscar').value);
-  const orden = porId('orden').value;
-  const filas = [...provincias.values()].filter(fila => {
-    const nombres = fila.id === '02' ? 'CABA Ciudad Autónoma de Buenos Aires Capital Federal' : fila.nombre;
-    return normalizarNombre(nombres).includes(termino);
-  });
-  filas.sort((a, b) => {
-    if (orden !== 'nombre' && a.usd_m2 !== b.usd_m2) {
-      if (a.usd_m2 == null) return 1;
-      if (b.usd_m2 == null) return -1;
-      return orden === 'mayor' ? b.usd_m2 - a.usd_m2 : a.usd_m2 - b.usd_m2;
-    }
-    return a.nombre.localeCompare(b.nombre, 'es-AR');
-  });
-  porId('filas').replaceChildren(...filas.map(fila => {
-    const tr = document.createElement('tr');
-    const nombre = tr.insertCell();
+function iniciarConsulta() {
+  consulta?.abort();
+  consulta = new AbortController();
+  limpiarResultados();
+  return consulta.signal;
+}
+
+function mostrarOpciones(lista, opciones, etiqueta, elegir, seleccionable = false) {
+  const botones = opciones.map((opcion, indice) => {
+    const li = document.createElement('li');
     const boton = document.createElement('button');
     boton.type = 'button';
-    boton.textContent = fila.nombre;
-    boton.dataset.provincia = fila.id;
-    boton.setAttribute('aria-pressed', String(fila.id === seleccion));
-    boton.addEventListener('click', () => seleccionar(fila.id, true));
-    nombre.append(boton);
-    const precio = tr.insertCell();
-    precio.textContent = fila.usd_m2 == null ? 'Sin referencia' : numero.format(fila.usd_m2);
-    precio.classList.toggle('sin-referencia', fila.usd_m2 == null);
-    tr.insertCell().textContent = fila.avisos == null ? '—' : numero.format(fila.avisos);
-    return tr;
-  }));
-  porId('tabla').hidden = filas.length === 0;
-  porId('tabla').scrollTop = 0;
-  porId('estado').textContent = filas.length === 0 ? 'Sin coincidencias.' : '';
-  porId('estado').hidden = filas.length > 0;
+    boton.textContent = etiqueta(opcion, indice);
+    if (seleccionable) boton.setAttribute('aria-pressed', 'false');
+    boton.addEventListener('click', () => elegir(indice));
+    li.append(boton);
+    return li;
+  });
+  lista.replaceChildren(...botones);
+  lista.hidden = botones.length === 0;
 }
 
-async function cargarPrecios() {
-  const estado = porId('estado');
-  estado.textContent = 'Consultando precios de oferta…';
-  estado.hidden = false;
-  porId('reintentar').hidden = true;
+function tipoTerreno(resultado) {
+  return resultado.tipo === 'urbano' ? 'Suelo urbano' : 'Suelo rural';
+}
 
+function precioTerreno(resultado) {
+  return numero.format(resultado.monto) + ' ' + resultado.moneda + '/' + resultado.unidad;
+}
+
+function mostrarFicha(resultado, ubicacion, direccion) {
+  const lugar = [ubicacion.gobierno_local || ubicacion.departamento, ubicacion.provincia.nombre]
+    .filter((parte, indice, partes) => parte && partes.indexOf(parte) === indice).join(', ');
+  const datos = [
+    resultado.nomenclatura && 'Parcela ' + resultado.nomenclatura,
+    Number.isFinite(resultado.superficie_m2) && numero.format(resultado.superficie_m2) + ' m² de terreno'
+  ].filter(Boolean);
+
+  porId('tipo').textContent = 'Valor unitario · ' + tipoTerreno(resultado);
+  porId('precio').textContent = precioTerreno(resultado);
+  porId('lugar').textContent = direccion ? direccion + ' · Ubicación aproximada' : lugar;
+  porId('detalle').textContent = datos.join(' · ') || resultado.precision;
+  porId('vigencia').textContent = 'Estudio ' + resultado.estudio + ' · Vigente desde el '
+    + fecha.format(new Date(resultado.vigencia_desde));
+  porId('visor-oficial').textContent = resultado.fuente;
+  porId('visor-oficial').href = resultado.mapa;
+  porId('resolucion').href = resultado.resolucion;
+  porId('ficha').hidden = false;
+  estadoMapa(tipoTerreno(resultado) + ' · ' + precioTerreno(resultado));
+}
+
+function mostrarResultados(datos, direccion) {
+  const { resultados, ubicacion } = datos;
+  if (!resultados.length) {
+    const mensajes = {
+      sin_cobertura: 'Todavía no hay consulta en línea para ' + ubicacion.provincia?.nombre + '.',
+      fuera_de_cobertura: 'El punto está fuera de la cobertura de Georef.',
+      sin_valor: 'La fuente no devolvió un valor para ese punto. Probá haciendo clic dentro de un terreno.'
+    };
+    estado(mensajes[datos.estado]);
+    estadoMapa(mensajes[datos.estado]);
+    if (datos.referencia) {
+      const enlace = porId('referencia');
+      enlace.href = datos.referencia.url;
+      enlace.textContent = datos.referencia.texto;
+      enlace.hidden = false;
+    }
+    return;
+  }
+
+  const capas = [];
+  function seleccionar(indice) {
+    for (const [i, capa] of capas.entries()) capa.setStyle(i === indice ? estiloActivo : estiloParcela);
+    capas[indice].bringToFront();
+    for (const [i, boton] of [...porId('parcelas').querySelectorAll('button')].entries()) {
+      boton.setAttribute('aria-pressed', String(i === indice));
+    }
+    mostrarFicha(resultados[indice], ubicacion, direccion);
+  }
+
+  parcelas = L.layerGroup().addTo(mapa);
+  for (const [indice, resultado] of resultados.entries()) {
+    const capa = L.geoJSON(resultado.geometria, { style: estiloParcela, bubblingMouseEvents: false }).addTo(parcelas);
+    capa.on('click', () => seleccionar(indice));
+    const etiqueta = document.createElement('span');
+    etiqueta.textContent = (resultado.nomenclatura ? 'Parcela ' + resultado.nomenclatura : tipoTerreno(resultado))
+      + ' · ' + precioTerreno(resultado);
+    capa.bindTooltip(etiqueta, { sticky: true, className: 'terr-mapa-tooltip' });
+    capas.push(capa);
+  }
+
+  if (datos.estado === 'encontrado' && resultados.length === 1) {
+    estado(direccion ? 'Verificá en el mapa qué terreno corresponde a la dirección.' : '');
+    seleccionar(0);
+    return;
+  }
+
+  const mensaje = datos.estado === 'parcelas_cercanas'
+    ? 'El punto de la dirección es aproximado. Elegí la parcela en el mapa o en la lista.'
+    : 'Hay más de un terreno en ese punto. Elegí el que querés consultar.';
+  estado(mensaje);
+  estadoMapa(mensaje);
+  mostrarOpciones(porId('parcelas'), resultados, (resultado, indice) =>
+    (resultado.nomenclatura ? 'Parcela ' + resultado.nomenclatura : tipoTerreno(resultado) + ' · Área ' + (indice + 1))
+    + ' · ' + precioTerreno(resultado),
+  seleccionar, true);
+}
+
+async function buscarPunto(punto, signal, { direccion, desdeMapa } = {}) {
+  if (signal.aborted) return;
+  const posicion = [punto.lat, punto.lon];
+  porId('latitud').value = punto.lat.toFixed(7);
+  porId('longitud').value = punto.lon.toFixed(7);
+  pin = L.marker(posicion, {
+    interactive: false,
+    icon: L.divIcon({ className: 'terr-pin', iconSize: [15, 15], iconAnchor: [7.5, 7.5] })
+  }).addTo(mapa);
+  if (!desdeMapa || mapa.getZoom() < 16) {
+    mapa.setView(posicion, Math.max(mapa.getZoom(), 17), { animate: !movimientoReducido.matches });
+  }
+
+  estado('Consultando las fuentes oficiales…');
+  estadoMapa('Consultando valor del suelo…');
   try {
-    const respuesta = await fetch(apiPrecios, { signal: AbortSignal.timeout(15000) });
-    if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
-    const datos = await respuesta.json();
-    const cobertura = datos.provincias.filter(fila => fila.usd_m2 !== null).length;
-    const fechaLocal = fecha.format(new Date(datos.consultado_en));
-    provincias = new Map(datos.provincias.map(fila => [fila.id, fila]));
-
-    porId('fecha').dateTime = datos.consultado_en;
-    porId('fecha').textContent = fechaLocal;
-    porId('fecha-contenedor').hidden = false;
-    porId('cobertura').textContent = cobertura + ' de ' + provincias.size + ' con precio publicado';
-    porId('cobertura').hidden = false;
-    porId('filtros').hidden = false;
-    renderizarTabla();
-    seleccionar(seleccion, false);
+    const datos = await consultarUbicacion(punto, { signal, direccionAproximada: Boolean(direccion) });
+    if (!signal.aborted) mostrarResultados(datos, direccion);
   } catch (error) {
-    estado.textContent = 'No se pudieron consultar los precios de oferta.';
-    porId('reintentar').hidden = false;
+    if (signal.aborted) return;
+    const mensaje = 'No se pudo consultar el valor en las fuentes oficiales. Probá de nuevo.';
+    estado(mensaje);
+    estadoMapa(mensaje);
     console.warn(error);
   }
+}
+
+porId('form-coordenadas').addEventListener('submit', evento => {
+  evento.preventDefault();
+  const signal = iniciarConsulta();
+  const punto = parsearCoordenadas(porId('latitud').value, porId('longitud').value);
+  if (punto) buscarPunto(punto, signal);
+  else estado('Ingresá una latitud y una longitud válidas en grados decimales.');
+});
+
+porId('form-direccion').addEventListener('submit', async evento => {
+  evento.preventDefault();
+  const signal = iniciarConsulta();
+  const direccion = porId('direccion').value.trim();
+  const localidad = porId('localidad').value.trim();
+  if (!direccion || !localidad) {
+    estado('Ingresá una dirección y una localidad de Córdoba.');
+    return;
+  }
+
+  estado('Buscando la dirección en Georef…');
+  try {
+    const opciones = await buscarDirecciones(direccion, localidad, signal);
+    if (signal.aborted) return;
+    if (!opciones.length) {
+      estado('No encontramos esa dirección. Revisá la localidad o ubicá el terreno en el mapa.');
+      return;
+    }
+    function elegir(indice) {
+      const { nombre, lat, lon } = opciones[indice];
+      buscarPunto({ lat, lon }, iniciarConsulta(), { direccion: nombre });
+    }
+    if (opciones.length === 1) {
+      elegir(0);
+    } else {
+      estado('Elegí la dirección que querés consultar.');
+      mostrarOpciones(porId('direcciones'), opciones, opcion => opcion.nombre, elegir);
+    }
+  } catch (error) {
+    if (signal.aborted) return;
+    estado('No se pudo consultar la dirección en Georef. Probá de nuevo.');
+    console.warn(error);
+  }
+});
+
+for (const modo of ['direccion', 'coordenadas']) {
+  porId('modo-' + modo).addEventListener('click', () => usarModo(modo));
+}
+for (const referencia of Object.values(referenciasProvinciales).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-AR'))) {
+  const fila = document.createElement('li');
+  const enlace = document.createElement('a');
+  enlace.href = referencia.url;
+  enlace.textContent = referencia.texto;
+  fila.append(referencia.nombre + ' · ', enlace);
+  porId('portales').append(fila);
 }
 
 activarTema();
-porId('buscar').addEventListener('input', renderizarTabla);
-porId('orden').addEventListener('change', renderizarTabla);
-porId('reintentar').addEventListener('click', cargarPrecios);
 iniciarMapa();
-cargarPrecios();
