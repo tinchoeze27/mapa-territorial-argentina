@@ -69,7 +69,7 @@
 }
 .terr-coordenadas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .terr-form label { min-width: 0; font-size: .86rem; font-weight: 660; }
-.terr-form input {
+.terr-form :is(input, select) {
   display: block;
   width: 100%;
   margin-top: .32rem;
@@ -83,6 +83,7 @@
   font-size: 1rem;
   font-weight: 450;
 }
+.terr-opcional { color: var(--secundario); font-weight: 450; }
 .terr-form input::placeholder { color: var(--secundario); }
 .terr-buscar {
   min-height: 2.65rem;
@@ -129,15 +130,20 @@
   background: var(--ficha);
 }
 .terr-ficha h3 { margin: 0; font-size: .92rem; }
+.terr-valores { display: grid; gap: .63rem; margin: .75rem 0; }
+.terr-valores > div { padding-top: .58rem; border-top: 1px solid var(--borde); }
+.terr-valores dt { color: var(--secundario); font-size: .82rem; font-weight: 630; }
 .terr-precio {
-  margin: .28rem 0 .5rem;
+  margin: .22rem 0 0;
   overflow-wrap: anywhere;
-  font-size: clamp(1.6rem, 2.9vw, 2.5rem);
+  font-size: clamp(1.32rem, 2.2vw, 1.88rem);
   font-weight: 760;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
   letter-spacing: -.044em;
 }
+.terr-usd { margin: .18rem 0 0; color: var(--enlace); font-size: .98rem; font-weight: 670; }
+.terr-coordenadas-ficha { font-variant-numeric: tabular-nums; }
 .terr-dato { margin: .3rem 0 0; color: var(--secundario); font-size: .84rem; line-height: 1.35; }
 .terr-ficha-enlaces { display: flex; flex-wrap: wrap; gap: .4rem .8rem; margin: .68rem 0 0; font-size: .82rem; }
 

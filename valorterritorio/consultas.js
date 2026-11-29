@@ -1,7 +1,13 @@
 import { urlGeoref } from '../fuentes.js';
 
 const wfsIdecor = 'https://idecor-ws.mapascordoba.gob.ar/geoserver/idecor/wfs';
+const wfsArba = 'https://geo.arba.gov.ar/geoserver/idera/wfs';
+const catastroMendoza = 'https://webgis.ciudaddemendoza.gob.ar/server/rest/services/Catastro_p%C3%BAblico/FeatureServer/1/query';
+const ideMendoza = 'https://ide.mendoza.gov.ar/server/rest/services/Hosted/';
+const cotizacionesBcra = 'https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones';
 const resolucion = 'https://www.catastrocordoba.gob.ar/wp-content/uploads/2026/01/resolucion_23_2025_actualizacion_de_valores_de_la_tierra_2.pdf';
+let cotizacionGuardada;
+let vigenciaCotizacion = 0;
 const capas = {
   urbano: {
     nombre: 'idecor:valor_tierra_urbana_2025',
@@ -60,41 +66,52 @@ async function leerJson(url, signal) {
   return respuesta.json();
 }
 
-export async function buscarDirecciones(direccion, localidad, signal) {
+export async function listarProvincias(signal) {
+  const { provincias } = await leerJson(urlGeoref('provincias', {
+    campos: 'id,nombre,centroide', max: 24, orden: 'nombre'
+  }), signal);
+  return provincias;
+}
+
+export async function buscarDirecciones(direccion, localidad, provincia, signal) {
   const { direcciones } = await leerJson(urlGeoref('direcciones', {
-    direccion, localidad_censal: localidad, provincia: '14', max: 12
+    direccion, ...(localidad && { localidad_censal: localidad }), provincia, max: 12
   }), signal);
   const porPunto = new Map();
   for (const resultado of direcciones) {
     const punto = parsearCoordenadas(resultado.ubicacion?.lat, resultado.ubicacion?.lon);
-    if (punto && resultado.provincia?.id === '14') {
+    if (punto && resultado.provincia?.id === provincia) {
       porPunto.set(punto.lat + ',' + punto.lon, { ...punto, nombre: resultado.nomenclatura });
     }
   }
   return [...porPunto.values()];
 }
 
-async function consultarCapa(tipo, punto, signal, cercanas = false) {
-  const capa = capas[tipo];
-  // El SRS del punto debe indicarse en el filtro. Las capas usan EPSG:22174.
+async function consultarWfs(servicio, capa, punto, signal, radio = 0) {
+  // El SRS del punto debe indicarse en el filtro porque las capas pueden usar una proyección local.
   const propiedad = '<ogc:PropertyName>geom</ogc:PropertyName>';
   const geometria = '<gml:Point srsName="EPSG:4326"><gml:coordinates>'
     + punto.lon + ',' + punto.lat + '</gml:coordinates></gml:Point>';
-  const condicion = cercanas
-    ? '<ogc:DWithin>' + propiedad + geometria + '<ogc:Distance units="m">30</ogc:Distance></ogc:DWithin>'
+  const condicion = radio
+    ? '<ogc:DWithin>' + propiedad + geometria + '<ogc:Distance units="m">' + radio + '</ogc:Distance></ogc:DWithin>'
     : '<ogc:Intersects>' + propiedad + geometria + '</ogc:Intersects>';
   const filtro = '<ogc:Filter xmlns:ogc="http://www.opengis.net/ogc" xmlns:gml="http://www.opengis.net/gml">'
     + condicion + '</ogc:Filter>';
-  const url = new URL(wfsIdecor);
+  const url = new URL(servicio);
   url.search = new URLSearchParams({
     service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: capa.nombre,
-    srsName: 'EPSG:4326', outputFormat: 'application/json', maxFeatures: cercanas ? 20 : 8,
+    srsName: 'EPSG:4326', outputFormat: 'application/json', maxFeatures: radio ? 20 : 8,
     propertyName: capa.propiedades, filter: filtro
   });
   const datos = await leerJson(url, signal);
-  if (!Array.isArray(datos.features)) throw new Error('El geoservicio de IDECOR no devolvió una colección.');
+  if (!Array.isArray(datos.features)) throw new Error(url.hostname + ' no devolvió una colección.');
+  return datos.features;
+}
 
-  return datos.features.flatMap(({ geometry, properties }) => {
+async function consultarCapa(tipo, punto, signal, radio) {
+  const capa = capas[tipo];
+  const parcelas = await consultarWfs(wfsIdecor, capa, punto, signal, radio);
+  return parcelas.flatMap(({ geometry, properties }) => {
     const monto = properties?.[capa.campo];
     if (!Number.isFinite(monto) || monto <= 0 || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) return [];
     return [{
@@ -105,6 +122,8 @@ async function consultarCapa(tipo, punto, signal, cercanas = false) {
       precision: capa.precision,
       nomenclatura: properties.nomenclatura ?? null,
       superficie_m2: properties.superficie_terreno ?? null,
+      total_ars: properties.superficie_terreno > 0 ? monto * properties.superficie_terreno : null,
+      tipo_total: properties.superficie_terreno > 0 ? 'estimado' : null,
       estudio: 2025,
       vigencia_desde: '2026-01-01',
       fuente: 'IDECOR y Catastro Córdoba',
@@ -115,30 +134,151 @@ async function consultarCapa(tipo, punto, signal, cercanas = false) {
   });
 }
 
+async function catastroCordobaRural(punto, signal) {
+  const parcelas = await consultarWfs(wfsIdecor, {
+    nombre: 'idecor:parcelas',
+    propiedades: 'Nomenclatura,Superficie_Tierra_Rural,Valuacion_Tierra_Rural,vigencia_desde'
+  }, punto, signal);
+  if (parcelas.length !== 1) return {};
+  const datos = parcelas[0].properties;
+  const total = datos.Valuacion_Tierra_Rural;
+  return {
+    nomenclatura: datos.Nomenclatura,
+    superficie_m2: datos.Superficie_Tierra_Rural > 0 ? datos.Superficie_Tierra_Rural : null,
+    total_ars: total > 0 ? total : null,
+    tipo_total: total > 0 ? 'avaluo_catastral' : null,
+    vigencia_total: datos.vigencia_desde?.slice(0, 10) ?? null
+  };
+}
+
+async function catastroBuenosAires(punto, signal, radio) {
+  return (await consultarWfs(wfsArba, {
+    nombre: 'idera:Parcela',
+    propiedades: 'geom,pda,cca,ara1'
+  }, punto, signal, radio)).map(({ geometry, properties }) => ({
+    nomenclatura: properties.cca,
+    partida: properties.pda,
+    superficie_m2: properties.ara1,
+    geometria: geometry,
+    fuente: 'GeoARBA',
+    mapa: 'https://arba.gov.ar/geoarba/inicio.asp'
+  }));
+}
+
+async function consultarParcelasArcgis(servicio, campos, punto, signal, radio) {
+  const url = new URL(servicio);
+  url.search = new URLSearchParams({
+    geometry: punto.lon + ',' + punto.lat,
+    geometryType: 'esriGeometryPoint',
+    inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects',
+    outFields: campos, returnGeometry: true, f: 'geojson',
+    resultRecordCount: 20, ...(radio && { distance: radio, units: 'esriSRUnit_Meter' })
+  });
+  const datos = await leerJson(url, signal);
+  if (!Array.isArray(datos.features)) throw new Error(url.hostname + ' no devolvió una colección.');
+  return datos.features;
+}
+
+async function catastroMendozaPorDepartamento(punto, signal, radio, departamento) {
+  if (departamento === 'Capital') {
+    const municipales = await consultarParcelasArcgis(catastroMendoza, 'par_nomenclatura,calle,numero', punto, signal, radio)
+      .catch(() => []);
+    if (municipales.length) return municipales.map(({ geometry, properties }) => ({
+      nomenclatura: properties.par_nomenclatura,
+      direccion: [properties.calle, properties.numero > 0 ? properties.numero : null].filter(Boolean).join(' '),
+      geometria: geometry,
+      fuente: 'Catastro de la Ciudad de Mendoza',
+      mapa: 'https://geoportalciudadano.ciudaddemendoza.gob.ar/'
+    }));
+  }
+
+  const nombre = departamento === 'Malargüe' ? 'Malargue' : departamento.replaceAll(' ', '_');
+  const servicio = ideMendoza + encodeURIComponent('Parcelas_urbanas_de_' + nombre) + '/FeatureServer/0';
+  const provinciales = await consultarParcelasArcgis(servicio + '/query', 'nomencla', punto, signal, radio);
+  return provinciales.map(({ geometry, properties }) => ({
+    nomenclatura: properties.nomencla,
+    geometria: geometry,
+    fuente: 'IDE Mendoza · Parcelario urbano',
+    mapa: servicio
+  }));
+}
+
+export async function buscarDomicilioAproximado(punto, signal) {
+  const url = new URL('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode');
+  url.search = new URLSearchParams({
+    location: punto.lon + ',' + punto.lat, f: 'json', langCode: 'es',
+    featureTypes: 'PointAddress,StreetAddress,StreetName', forStorage: 'false'
+  });
+  const { address } = await leerJson(url, signal);
+  if (address?.CountryCode !== 'ARG') return null;
+  return address.ShortLabel || address.Address || null;
+}
+
+async function consultarCotizacion(signal) {
+  if (Date.now() < vigenciaCotizacion) return cotizacionGuardada;
+  const { results } = await leerJson(cotizacionesBcra, signal);
+  const monto = results?.detalle?.find(moneda => moneda.codigoMoneda === 'USD')?.tipoCotizacion;
+  if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(results.fecha)) return null;
+  cotizacionGuardada = { fuente: 'BCRA', fecha: results.fecha, ars_por_usd: monto };
+  vigenciaCotizacion = Date.now() + 15 * 60 * 1000;
+  return cotizacionGuardada;
+}
+
+async function convertirValores(resultados, signal) {
+  const tipo_cambio = await consultarCotizacion(signal).catch(() => null);
+  return {
+    tipo_cambio,
+    resultados: resultados.map(resultado => ({
+      ...resultado,
+      monto_usd: tipo_cambio ? resultado.monto / tipo_cambio.ars_por_usd : null,
+      total_usd: tipo_cambio && resultado.total_ars != null ? resultado.total_ars / tipo_cambio.ars_por_usd : null
+    }))
+  };
+}
+
 export async function consultarUbicacion(punto, { signal, direccionAproximada = false } = {}) {
-  const { ubicacion: georef } = await leerJson(urlGeoref('ubicacion', punto), signal);
+  const { ubicacion: georef } = await leerJson(urlGeoref('ubicacion', {
+    ...punto,
+    campos: 'provincia.id,provincia.nombre,departamento.nombre,gobierno_local.nombre,calle.nombre,calle.altura'
+  }), signal);
   const provincia = georef.provincia?.id ? georef.provincia : null;
   const ubicacion = {
     ...punto,
     provincia,
     departamento: georef.departamento?.nombre ?? null,
-    gobierno_local: georef.gobierno_local?.nombre ?? null
+    gobierno_local: georef.gobierno_local?.nombre ?? null,
+    calle: georef.calle?.nombre ?? null,
+    altura: georef.calle?.altura > 0 ? georef.calle.altura : null
   };
   if (provincia?.id !== '14') {
+    const obtenerCatastro = provincia?.id === '06' ? catastroBuenosAires
+      : provincia?.id === '50' && ubicacion.departamento ? catastroMendozaPorDepartamento
+        : null;
+    let parcelas = obtenerCatastro ? await obtenerCatastro(punto, signal, 0, ubicacion.departamento).catch(() => null) : [];
+    const cercanas = obtenerCatastro && direccionAproximada && parcelas?.length === 0;
+    if (cercanas) parcelas = await obtenerCatastro(punto, signal, 25, ubicacion.departamento).catch(() => null);
     return {
-      estado: provincia ? 'sin_cobertura' : 'fuera_de_cobertura',
+      estado: parcelas?.length ? (cercanas ? 'catastro_cercano' : 'solo_catastro')
+        : provincia ? 'sin_cobertura' : 'fuera_de_cobertura',
       ubicacion,
       resultados: [],
+      parcelas: parcelas ?? [],
+      catastro_no_disponible: parcelas === null,
       referencia: referenciasProvinciales[provincia?.id] ?? null
     };
   }
 
   const urbanas = await consultarCapa('urbano', punto, signal);
-  if (urbanas.length) return { estado: 'encontrado', ubicacion, resultados: urbanas };
-  if (direccionAproximada) {
-    const cercanas = await consultarCapa('urbano', punto, signal, true);
-    if (cercanas.length) return { estado: 'parcelas_cercanas', ubicacion, resultados: cercanas };
+  if (urbanas.length) return { estado: 'encontrado', ubicacion, ...await convertirValores(urbanas, signal) };
+  const cercanas = direccionAproximada ? await consultarCapa('urbano', punto, signal, 30) : [];
+  if (cercanas.length) {
+    return { estado: 'parcelas_cercanas', ubicacion, ...await convertirValores(cercanas, signal) };
   }
   const rurales = await consultarCapa('rural', punto, signal);
-  return { estado: rurales.length ? 'encontrado' : 'sin_valor', ubicacion, resultados: rurales };
+  if (rurales.length) {
+    const catastro = await catastroCordobaRural(punto, signal).catch(() => ({}));
+    const resultados = rurales.map(resultado => ({ ...resultado, ...catastro }));
+    return { estado: 'encontrado', ubicacion, ...await convertirValores(resultados, signal) };
+  }
+  return { estado: 'sin_valor', ubicacion, resultados: [] };
 }

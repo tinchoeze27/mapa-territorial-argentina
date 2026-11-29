@@ -48,7 +48,7 @@
     <div class="terr-intro">
       <h1>Valor de terrenos</h1>
       <p>Consultá el valor oficial del suelo por dirección, coordenadas o desde el mapa.</p>
-      <p class="terr-cobertura">Consulta en línea para Córdoba · <a href="#fuentes-provinciales">Fuentes provinciales</a></p>
+      <p class="terr-cobertura">Valores de Córdoba y datos parcelarios de Buenos Aires y Mendoza. <a href="#fuentes-provinciales">Ver fuentes</a></p>
     </div>
 
     <div class="terr-columnas">
@@ -60,11 +60,17 @@
         </div>
 
         <form class="terr-form" id="terr-form-direccion">
+          <div class="terr-campo">
+            <label for="terr-provincia">Provincia</label>
+            <select id="terr-provincia" name="provincia" required>
+              <option value="14">Córdoba</option>
+            </select>
+          </div>
           <label for="terr-direccion">Calle y altura
             <input id="terr-direccion" name="direccion" type="text" maxlength="160" placeholder="Ej. Buenos Aires 100" required>
           </label>
-          <label for="terr-localidad">Localidad de Córdoba
-            <input id="terr-localidad" name="localidad" type="text" maxlength="100" placeholder="Ej. Córdoba" required>
+          <label for="terr-localidad">Localidad <span class="terr-opcional">(opcional)</span>
+            <input id="terr-localidad" name="localidad" type="text" maxlength="100" placeholder="Ej. Córdoba">
           </label>
           <button class="terr-buscar" type="submit">Buscar dirección</button>
         </form>
@@ -88,13 +94,28 @@
 
         <article class="terr-ficha" id="terr-ficha" aria-labelledby="terr-tipo" aria-live="polite" hidden>
           <h3 id="terr-tipo"></h3>
-          <p class="terr-precio" id="terr-precio"></p>
           <p class="terr-dato" id="terr-lugar"></p>
-          <p class="terr-dato" id="terr-detalle"></p>
-          <p class="terr-dato" id="terr-vigencia"></p>
+          <p class="terr-dato terr-coordenadas-ficha" id="terr-coordenadas"></p>
+          <p class="terr-dato" id="terr-detalle" hidden></p>
+          <dl class="terr-valores" id="terr-valores" hidden>
+            <div>
+              <dt>Valor unitario del suelo</dt>
+              <dd class="terr-precio" id="terr-precio"></dd>
+              <dd class="terr-usd" id="terr-precio-usd" hidden></dd>
+            </div>
+            <div>
+              <dt id="terr-titulo-total">Valor total del terreno</dt>
+              <dd class="terr-precio" id="terr-total"></dd>
+              <dd class="terr-usd" id="terr-total-usd" hidden></dd>
+              <dd class="terr-dato" id="terr-formula" hidden></dd>
+            </div>
+          </dl>
+          <p class="terr-dato" id="terr-vigencia" hidden></p>
+          <p class="terr-dato" id="terr-cotizacion" hidden></p>
           <p class="terr-ficha-enlaces">
-            <a id="terr-visor-oficial">Ver fuente oficial</a>
-            <a id="terr-resolucion">Resolución de Catastro</a>
+            <a id="terr-visor-oficial" hidden></a>
+            <a id="terr-resolucion" hidden>Resolución de Catastro</a>
+            <a id="terr-google" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a>
           </p>
         </article>
       </section>
@@ -103,9 +124,9 @@
         <div class="terr-mapa-cabecera">
           <div>
             <h2 id="terr-titulo-mapa">Ubicación del terreno</h2>
-            <p id="terr-ayuda-mapa">Hacé clic en el mapa para consultar un punto.</p>
+            <p id="terr-ayuda-mapa">Arrastrá el mapa, acercá con la rueda y hacé clic en el terreno.</p>
           </div>
-          <button class="volver" id="terr-vista" type="button">Vista Córdoba</button>
+          <button class="volver" id="terr-vista" type="button">Vista provincial</button>
         </div>
         <div class="terr-visor">
           <div class="mapa" id="terr-mapa" aria-label="Mapa para seleccionar el terreno" aria-describedby="terr-ayuda-mapa"></div>
@@ -123,11 +144,11 @@
           <p><a href="https://mapascordoba.gob.ar/viewer/mapa/614">Suelo urbano</a> · <a href="https://mapascordoba.gob.ar/viewer/mapa/615">Suelo rural</a></p>
         </div>
         <div class="terr-fuente">
-          <h3>Otros portales oficiales</h3>
+          <h3>Consultas oficiales de valuación</h3>
           <ul id="terr-portales"></ul>
         </div>
       </div>
-      <p class="terr-georef">La ubicación de una dirección es aproximada. <a href="https://www.argentina.gob.ar/georef/normalizacion-de-direcciones">Georef</a></p>
+      <p class="terr-georef">Domicilios aproximados de <a href="https://www.argentina.gob.ar/georef">Georef</a> y <a href="https://developers.arcgis.com/rest/geocode/reverse-geocode/">Esri</a>. Conversión a dólares con la cotización publicada por el <a href="https://www.bcra.gob.ar/estadisticas-cambiarias/">BCRA</a>.</p>
     </section>
   </main>
 </body>

@@ -1,4 +1,6 @@
-import { buscarDirecciones, consultarUbicacion, parsearCoordenadas, referenciasProvinciales } from './consultas.js';
+import {
+  buscarDirecciones, buscarDomicilioAproximado, consultarUbicacion, listarProvincias, parsearCoordenadas, referenciasProvinciales
+} from './consultas.js';
 
 const claveTema = 'mapa-territorial-tema';
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -10,6 +12,7 @@ const porId = id => document.getElementById('terr-' + id);
 const L = window.L;
 const estiloParcela = { color: '#168b70', weight: 2, fillOpacity: .19 };
 const estiloActivo = { color: '#078e68', weight: 3, fillOpacity: .38 };
+const provincias = new Map([['14', { centroide: { lat: -32.14, lon: -63.80 } }]]);
 let mapa;
 let parcelas;
 let pin;
@@ -39,7 +42,7 @@ function activarTema() {
 }
 
 function iniciarMapa() {
-  mapa = L.map(porId('mapa'), { zoomControl: false, scrollWheelZoom: false, minZoom: 3, maxZoom: 19 });
+  mapa = L.map(porId('mapa'), { zoomControl: false, wheelPxPerZoomLevel: 80, minZoom: 3, maxZoom: 19 });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -47,13 +50,35 @@ function iniciarMapa() {
   mapa.attributionControl.setPrefix(false);
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
 
-  const vistaCordoba = () => mapa.fitBounds([[-35.1, -65.8], [-29.5, -61.7]], { padding: [15, 15], animate: false });
-  vistaCordoba();
-  porId('vista').addEventListener('click', vistaCordoba);
+  vistaProvincial();
+  porId('vista').addEventListener('click', vistaProvincial);
   mapa.on('click', evento => {
     usarModo('coordenadas');
     buscarPunto({ lat: evento.latlng.lat, lon: evento.latlng.lng }, iniciarConsulta(), { desdeMapa: true });
   });
+}
+
+function vistaProvincial() {
+  const id = porId('provincia').value;
+  const { lat, lon } = provincias.get(id).centroide;
+  const zoom = id === '02' ? 12 : id === '06' || id === '94' ? 6 : 7;
+  mapa.setView([lat, lon], zoom, { animate: false });
+}
+
+async function cargarProvincias() {
+  try {
+    const territorios = await listarProvincias();
+    const select = porId('provincia');
+    const elegida = select.value;
+    for (const provincia of territorios) provincias.set(provincia.id, provincia);
+    select.replaceChildren(...territorios.map(provincia =>
+      new Option(provincia.id === '02' ? 'Ciudad Autónoma de Buenos Aires' : provincia.nombre, provincia.id)
+    ));
+    select.value = elegida;
+  } catch (error) {
+    console.warn(error);
+    if (!consulta) estado('No se pudo cargar el listado de provincias.');
+  }
 }
 
 function usarModo(modo) {
@@ -79,6 +104,7 @@ function estadoMapa(texto) {
 function limpiarResultados() {
   porId('ficha').hidden = true;
   porId('referencia').hidden = true;
+  for (const id of ['detalle', 'valores', 'vigencia', 'cotizacion', 'visor-oficial', 'resolucion']) porId(id).hidden = true;
   for (const id of ['direcciones', 'parcelas']) {
     porId(id).replaceChildren();
     porId(id).hidden = true;
@@ -87,6 +113,7 @@ function limpiarResultados() {
   pin?.remove();
   parcelas = null;
   pin = null;
+  estado('');
   estadoMapa('');
 }
 
@@ -120,37 +147,120 @@ function precioTerreno(resultado) {
   return numero.format(resultado.monto) + ' ' + resultado.moneda + '/' + resultado.unidad;
 }
 
-function mostrarFicha(resultado, ubicacion, direccion) {
-  const lugar = [ubicacion.gobierno_local || ubicacion.departamento, ubicacion.provincia.nombre]
-    .filter((parte, indice, partes) => parte && partes.indexOf(parte) === indice).join(', ');
+function escribir(id, texto) {
+  const elemento = porId(id);
+  elemento.textContent = texto;
+  elemento.hidden = !texto;
+}
+
+function mostrarUbicacion(ubicacion, direccion) {
+  const lugar = nombreLugar(ubicacion);
+  const calle = [ubicacion.calle, ubicacion.altura].filter(Boolean).join(' ');
+  const coordenadas = ubicacion.lat.toFixed(6) + ', ' + ubicacion.lon.toFixed(6);
+  const google = new URL('https://www.google.com/maps/search/');
+  google.search = new URLSearchParams({ api: '1', query: coordenadas });
+  escribir('tipo', 'Terreno consultado');
+  escribir('lugar', direccion || (calle ? [calle, lugar].filter(Boolean).join(', ') : lugar || 'Ubicación seleccionada'));
+  if (direccion || calle) porId('lugar').append(' · Domicilio aproximado');
+  escribir('coordenadas', 'Latitud ' + ubicacion.lat.toFixed(6) + ' · Longitud ' + ubicacion.lon.toFixed(6));
+  porId('google').href = google;
+  porId('ficha').hidden = false;
+}
+
+function nombreLugar(ubicacion) {
+  return [...new Set([ubicacion.gobierno_local || ubicacion.departamento, ubicacion.provincia?.nombre])]
+    .filter(Boolean).join(', ');
+}
+
+function mostrarFuente(registro) {
+  if (!registro.mapa) return;
+  const enlace = porId('visor-oficial');
+  enlace.textContent = registro.fuente;
+  enlace.href = registro.mapa;
+  enlace.hidden = false;
+}
+
+function mostrarFicha(resultado, tipoCambio) {
   const datos = [
     resultado.nomenclatura && 'Parcela ' + resultado.nomenclatura,
     Number.isFinite(resultado.superficie_m2) && numero.format(resultado.superficie_m2) + ' m² de terreno'
   ].filter(Boolean);
 
-  porId('tipo').textContent = 'Valor unitario · ' + tipoTerreno(resultado);
-  porId('precio').textContent = precioTerreno(resultado);
-  porId('lugar').textContent = direccion ? direccion + ' · Ubicación aproximada' : lugar;
-  porId('detalle').textContent = datos.join(' · ') || resultado.precision;
-  porId('vigencia').textContent = 'Estudio ' + resultado.estudio + ' · Vigente desde el '
-    + fecha.format(new Date(resultado.vigencia_desde));
-  porId('visor-oficial').textContent = resultado.fuente;
-  porId('visor-oficial').href = resultado.mapa;
+  escribir('tipo', tipoTerreno(resultado));
+  escribir('detalle', datos.join(' · ') || resultado.precision);
+  if (resultado.tipo === 'rural' && datos.length) porId('detalle').append(' · Valor unitario de una celda de 25 ha');
+  porId('valores').hidden = false;
+  escribir('precio', precioTerreno(resultado));
+  escribir('precio-usd', resultado.monto_usd == null ? '' : numero.format(resultado.monto_usd) + ' USD/' + resultado.unidad);
+  const catastral = resultado.tipo_total === 'avaluo_catastral';
+  escribir('titulo-total', catastral ? 'Valuación catastral del terreno' : 'Total estimado del terreno');
+  escribir('total', resultado.total_ars == null ? 'Sin valor publicado' : numero.format(resultado.total_ars) + ' ARS');
+  escribir('total-usd', resultado.total_usd == null ? '' : numero.format(resultado.total_usd) + ' USD');
+  escribir('formula', catastral
+    ? 'Valor de tierra informado por Catastro' + (resultado.vigencia_total ? ' · Vigente desde el '
+      + fecha.format(new Date(resultado.vigencia_total)) : '')
+    : resultado.total_ars != null ? 'Valor unitario × superficie de la parcela' : '');
+  escribir('vigencia', 'Valor unitario · Estudio ' + resultado.estudio + ' · Vigente desde el '
+    + fecha.format(new Date(resultado.vigencia_desde)));
+  escribir('cotizacion', tipoCambio ? 'BCRA · ' + fecha.format(new Date(tipoCambio.fecha)) + ' · 1 USD = '
+    + numero.format(tipoCambio.ars_por_usd) + ' ARS' : 'Conversión a USD sin cotización disponible.');
+  mostrarFuente(resultado);
   porId('resolucion').href = resultado.resolucion;
-  porId('ficha').hidden = false;
+  porId('resolucion').hidden = false;
   estadoMapa(tipoTerreno(resultado) + ' · ' + precioTerreno(resultado));
+}
+
+function mostrarCatastro(registros, ubicacion, cercanas) {
+  parcelas = L.layerGroup().addTo(mapa);
+  const opciones = registros.map(registro =>
+    L.geoJSON(registro.geometria, { style: estiloParcela, bubblingMouseEvents: false }).addTo(parcelas)
+  );
+  function seleccionar(indice) {
+    const registro = registros[indice];
+    opciones.forEach((capa, i) => capa.setStyle(i === indice ? estiloActivo : estiloParcela));
+    const catastro = identificarParcela(registro);
+    const superficie = registro.superficie_m2 > 0 ? ' · ' + numero.format(registro.superficie_m2) + ' m² de terreno' : '';
+    escribir('tipo', 'Parcela catastral');
+    escribir('detalle', catastro + superficie);
+    if (registro.direccion) escribir('lugar', registro.direccion + ', ' + nombreLugar(ubicacion) + ' · Domicilio catastral');
+    for (const [i, boton] of [...porId('parcelas').querySelectorAll('button')].entries()) {
+      boton.setAttribute('aria-pressed', String(i === indice));
+    }
+    mostrarFuente(registro);
+  }
+  opciones.forEach((capa, i) => capa.on('click', () => seleccionar(i)));
+  if (cercanas || registros.length > 1) {
+    mostrarOpciones(porId('parcelas'), registros, registro =>
+      registro.direccion ? registro.direccion + ' · ' + identificarParcela(registro) : identificarParcela(registro),
+    seleccionar, true);
+  } else {
+    seleccionar(0);
+  }
+}
+
+function identificarParcela(registro) {
+  const partida = String(registro.partida ?? '');
+  if (partida) return 'Partida ' + partida.slice(0, 3) + '–' + partida.slice(3);
+  return 'Nomenclatura ' + registro.nomenclatura;
 }
 
 function mostrarResultados(datos, direccion) {
   const { resultados, ubicacion } = datos;
+  mostrarUbicacion(ubicacion, direccion);
+  if (provincias.has(ubicacion.provincia?.id)) porId('provincia').value = ubicacion.provincia.id;
   if (!resultados.length) {
     const mensajes = {
-      sin_cobertura: 'Todavía no hay consulta en línea para ' + ubicacion.provincia?.nombre + '.',
+      solo_catastro: 'Catastro publicó la parcela. La valuación se consulta en el portal oficial.',
+      catastro_cercano: 'Elegí una parcela cercana. La valuación se consulta en el portal oficial.',
+      sin_cobertura: 'La consulta automática de valores todavía no cubre ' + ubicacion.provincia?.nombre + '.',
       fuera_de_cobertura: 'El punto está fuera de la cobertura de Georef.',
       sin_valor: 'La fuente no devolvió un valor para ese punto. Probá haciendo clic dentro de un terreno.'
     };
-    estado(mensajes[datos.estado]);
-    estadoMapa(mensajes[datos.estado]);
+    const mensaje = datos.catastro_no_disponible ? 'El servicio de catastro no respondió. Consultá el portal oficial.'
+      : mensajes[datos.estado];
+    estado(mensaje);
+    estadoMapa(mensaje);
+    if (datos.parcelas?.length) mostrarCatastro(datos.parcelas, ubicacion, datos.estado === 'catastro_cercano');
     if (datos.referencia) {
       const enlace = porId('referencia');
       enlace.href = datos.referencia.url;
@@ -167,7 +277,7 @@ function mostrarResultados(datos, direccion) {
     for (const [i, boton] of [...porId('parcelas').querySelectorAll('button')].entries()) {
       boton.setAttribute('aria-pressed', String(i === indice));
     }
-    mostrarFicha(resultados[indice], ubicacion, direccion);
+    mostrarFicha(resultados[indice], datos.tipo_cambio);
   }
 
   parcelas = L.layerGroup().addTo(mapa);
@@ -207,17 +317,27 @@ async function buscarPunto(punto, signal, { direccion, desdeMapa } = {}) {
     interactive: false,
     icon: L.divIcon({ className: 'terr-pin', iconSize: [15, 15], iconAnchor: [7.5, 7.5] })
   }).addTo(mapa);
-  if (!desdeMapa || mapa.getZoom() < 16) {
+  if (!desdeMapa) {
     mapa.setView(posicion, Math.max(mapa.getZoom(), 17), { animate: !movimientoReducido.matches });
   }
 
   estado('Consultando las fuentes oficiales…');
   estadoMapa('Consultando valor del suelo…');
   try {
-    const datos = await consultarUbicacion(punto, { signal, direccionAproximada: Boolean(direccion) });
-    if (!signal.aborted) mostrarResultados(datos, direccion);
+    const consultarCercanas = direccion || (desdeMapa && mapa.getZoom() >= 14);
+    const datos = await consultarUbicacion(punto, { signal, direccionAproximada: Boolean(consultarCercanas) });
+    if (signal.aborted) return;
+    mostrarResultados(datos, direccion);
+    const ubicacion = datos.ubicacion;
+    if (!direccion && ubicacion.provincia && !ubicacion.altura && !datos.parcelas?.some(parcela => parcela.direccion)) {
+      const domicilio = await buscarDomicilioAproximado(punto, signal).catch(() => null);
+      if (domicilio && !signal.aborted) {
+        escribir('lugar', [domicilio, nombreLugar(ubicacion)].filter(Boolean).join(', ') + ' · Domicilio aproximado (Esri)');
+      }
+    }
   } catch (error) {
     if (signal.aborted) return;
+    mostrarUbicacion(punto, direccion);
     const mensaje = 'No se pudo consultar el valor en las fuentes oficiales. Probá de nuevo.';
     estado(mensaje);
     estadoMapa(mensaje);
@@ -238,14 +358,15 @@ porId('form-direccion').addEventListener('submit', async evento => {
   const signal = iniciarConsulta();
   const direccion = porId('direccion').value.trim();
   const localidad = porId('localidad').value.trim();
-  if (!direccion || !localidad) {
-    estado('Ingresá una dirección y una localidad de Córdoba.');
+  const provincia = porId('provincia').value;
+  if (!direccion) {
+    estado('Ingresá calle y altura.');
     return;
   }
 
   estado('Buscando la dirección en Georef…');
   try {
-    const opciones = await buscarDirecciones(direccion, localidad, signal);
+    const opciones = await buscarDirecciones(direccion, localidad, provincia, signal);
     if (signal.aborted) return;
     if (!opciones.length) {
       estado('No encontramos esa dirección. Revisá la localidad o ubicá el terreno en el mapa.');
@@ -271,6 +392,10 @@ porId('form-direccion').addEventListener('submit', async evento => {
 for (const modo of ['direccion', 'coordenadas']) {
   porId('modo-' + modo).addEventListener('click', () => usarModo(modo));
 }
+porId('provincia').addEventListener('change', () => {
+  iniciarConsulta();
+  vistaProvincial();
+});
 for (const referencia of Object.values(referenciasProvinciales).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-AR'))) {
   const fila = document.createElement('li');
   const enlace = document.createElement('a');
@@ -282,3 +407,4 @@ for (const referencia of Object.values(referenciasProvinciales).sort((a, b) => a
 
 activarTema();
 iniciarMapa();
+cargarProvincias();
