@@ -1,6 +1,7 @@
 import {
-  buscarDirecciones, buscarDomicilioAproximado, consultarUbicacion, listarProvincias, parsearCoordenadas, referenciasProvinciales
-} from './consultas.js';
+  buscarDirecciones, buscarDomicilioAproximado, consultarCotizacion, consultarUbicacion,
+  listarProvincias, parsearCoordenadas, referenciasProvinciales
+} from './consultas.js?v=2';
 
 const claveTema = 'mapa-territorial-tema';
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -167,6 +168,25 @@ function escribirImportes(id, [principal = 'Sin valor publicado', secundario = '
   escribir(idSecundario, secundario);
 }
 
+function equivalenciaDolar(cotizacion) {
+  return '1 USD = ' + numero.format(cotizacion.ars_por_usd) + ' ARS';
+}
+
+function mostrarCotizacion(cotizacion) {
+  const publicacion = porId('dolar-fecha');
+  if (!publicacion) return;
+  escribir('dolar-valor', equivalenciaDolar(cotizacion));
+  publicacion.dateTime = cotizacion.fecha;
+  publicacion.textContent = fecha.format(new Date(cotizacion.fecha));
+  porId('dolar-publicacion').hidden = false;
+}
+
+async function cargarCotizacion() {
+  const cotizacion = await consultarCotizacion().catch(() => null);
+  if (cotizacion) mostrarCotizacion(cotizacion);
+  else if (!porId('dolar-fecha').dateTime) escribir('dolar-valor', 'Cotización no disponible');
+}
+
 function mostrarUbicacion(ubicacion, direccion) {
   const lugar = nombreLugar(ubicacion);
   const calle = [ubicacion.calle, ubicacion.altura].filter(Boolean).join(' ');
@@ -214,8 +234,9 @@ function mostrarFicha(resultado, tipoCambio) {
     : resultado.total_ars != null ? 'Valor unitario × superficie de la parcela' : '');
   escribir('vigencia', 'Valor unitario · Estudio ' + resultado.estudio + ' · Vigente desde el '
     + fecha.format(new Date(resultado.vigencia_desde)));
-  escribir('cotizacion', tipoCambio ? 'BCRA · ' + fecha.format(new Date(tipoCambio.fecha)) + ' · 1 USD = '
-    + numero.format(tipoCambio.ars_por_usd) + ' ARS' : 'Conversión a USD sin cotización disponible.');
+  escribir('cotizacion', tipoCambio ? 'BCRA · ' + fecha.format(new Date(tipoCambio.fecha)) + ' · '
+    + equivalenciaDolar(tipoCambio) : 'Conversión a USD sin cotización disponible.');
+  if (tipoCambio) mostrarCotizacion(tipoCambio);
   mostrarFuente(resultado);
   porId('resolucion').href = resultado.resolucion;
   porId('resolucion').hidden = false;
@@ -418,5 +439,11 @@ for (const referencia of Object.values(referenciasProvinciales).sort((a, b) => a
 }
 
 activarTema();
+if (porId('dolar')) {
+  cargarCotizacion();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') cargarCotizacion();
+  });
+}
 iniciarMapa();
 cargarProvincias();

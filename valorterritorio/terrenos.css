@@ -5,6 +5,12 @@
   padding: clamp(1.5rem, 3.6vw, 3rem) var(--espacio) 2rem;
 }
 .terr-intro { margin-bottom: clamp(1.2rem, 2.5vw, 1.85rem); }
+.terr-intro:has(> .terr-dolar) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 30%);
+  align-items: center;
+  gap: clamp(.9rem, 2.5vw, 2rem);
+}
 .terr-intro h1 {
   margin: 0;
   font-size: clamp(2.3rem, 4.6vw, 3.6rem);
@@ -12,7 +18,7 @@
   font-weight: 760;
   letter-spacing: -.055em;
 }
-.terr-intro p {
+.terr-intro-texto p {
   margin: .75rem 0 0;
   color: var(--secundario);
   font-size: clamp(.98rem, 1.4vw, 1.13rem);
@@ -20,6 +26,22 @@
 }
 .terr-intro .terr-cobertura { margin-top: .48rem; font-size: .86rem; }
 .terr-main a { text-underline-offset: .2em; }
+.terr-dolar {
+  min-width: 0;
+  padding: .85rem clamp(.9rem, 1.6vw, 1.3rem);
+  border: 1px solid var(--borde);
+  border-radius: .8rem;
+  background: var(--papel);
+}
+.terr-dolar h2 { margin: 0; color: var(--secundario); font-size: .85rem; font-weight: 680; }
+.terr-dolar-valor {
+  margin: .24rem 0;
+  font-size: clamp(1.13rem, 2vw, 1.7rem);
+  font-weight: 740;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.terr-dolar-fuente { margin: .36rem 0 0; color: var(--secundario); font-size: .82rem; }
 
 .terr-columnas {
   display: grid;
@@ -189,6 +211,7 @@
 .terr-georef { margin: .65rem 0 0; }
 
 @media (max-width: 760px) {
+  .terr-intro:has(> .terr-dolar) { grid-template-columns: minmax(0, 1fr); }
   .terr-columnas, .terr-fuentes-grid { grid-template-columns: minmax(0, 1fr); }
   .terr-visor { height: clamp(22rem, 56svh, 32rem); }
 }

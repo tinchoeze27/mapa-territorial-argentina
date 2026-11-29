@@ -214,7 +214,7 @@ export async function buscarDomicilioAproximado(punto, signal) {
   return address.ShortLabel || address.Address || null;
 }
 
-async function consultarCotizacion(signal) {
+export async function consultarCotizacion(signal) {
   if (Date.now() < vigenciaCotizacion) return cotizacionGuardada;
   const { results } = await leerJson(cotizacionesBcra, signal);
   const monto = results?.detalle?.find(moneda => moneda.codigoMoneda === 'USD')?.tipoCotizacion;

@@ -38,6 +38,8 @@ En Córdoba, los valores del estudio 2025 tienen vigencia desde el 1 de enero de
 
 La página consulta las fuentes desde el navegador. El Worker de Cloudflare comparte el módulo de consulta y publica una API JSON. [Módulo de consultas](valorterritorio/consultas.js) · [Código del Worker](valorterritorio/worker/index.js)
 
+El encabezado muestra la última cotización del dólar publicada por el BCRA y la fecha a la que corresponde. [Cotizaciones por fecha](https://www.bcra.gob.ar/cotizaciones-por-fecha/)
+
 ### API pública de terrenos
 
 `GET /api/valorterritorio` describe la cobertura y devuelve ejemplos. `GET /api/valorterritorio/ubicacion` acepta `lat` y `lon` en grados decimales, o `direccion` con `provincia` y `localidad` opcionales. Para direcciones, el código provincial predeterminado es `14` (Córdoba).

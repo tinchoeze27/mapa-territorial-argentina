@@ -17,9 +17,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../leaflet/leaflet.css">
   <link rel="stylesheet" href="../estilos.css">
-  <link rel="stylesheet" href="./terrenos.css?v=2">
+  <link rel="stylesheet" href="./terrenos.css?v=3">
   <script defer src="../leaflet/leaflet.js"></script>
-  <script type="module" src="./terrenos.js?v=2"></script>
+  <script type="module" src="./terrenos.js?v=3"></script>
 </head>
 <body>
   <header class="barra">
@@ -46,9 +46,19 @@
 
   <main class="terr-main">
     <div class="terr-intro">
-      <h1>Valor de terrenos</h1>
-      <p>Consultá el valor oficial del suelo por dirección, coordenadas o desde el mapa.</p>
-      <p class="terr-cobertura">Valores de Córdoba y datos parcelarios de Buenos Aires y Mendoza. <a href="#fuentes-provinciales">Ver fuentes</a></p>
+      <div class="terr-intro-texto">
+        <h1>Valor de terrenos</h1>
+        <p>Consultá el valor oficial del suelo por dirección, coordenadas o desde el mapa.</p>
+        <p class="terr-cobertura">Valores de Córdoba y datos parcelarios de Buenos Aires y Mendoza. <a href="#fuentes-provinciales">Ver fuentes</a></p>
+      </div>
+      <section class="terr-dolar" id="terr-dolar" aria-labelledby="terr-dolar-titulo">
+        <h2 id="terr-dolar-titulo">Dólar oficial</h2>
+        <p class="terr-dolar-valor" id="terr-dolar-valor" role="status">Consultando cotización…</p>
+        <p class="terr-dolar-fuente">
+          <span id="terr-dolar-publicacion" hidden>Cotización del <time id="terr-dolar-fecha"></time> · </span>
+          <a href="https://www.bcra.gob.ar/cotizaciones-por-fecha/">BCRA</a>
+        </p>
+      </section>
     </div>
 
     <div class="terr-columnas">
