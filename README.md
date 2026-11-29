@@ -6,8 +6,11 @@ Mapa interactivo con población, densidad y coordenadas de **24 jurisdicciones, 
 
 La pestaña **API** del mapa abre Swagger UI. Expandí una ruta y presioná **Try it out** y **Execute** para ver la respuesta. [Swagger en GitHub Pages](https://tinchoeze27.github.io/mapa-territorial-argentina/api/) · [Especificación OpenAPI](api/openapi.json)
 
+El buscador de la página API acepta nombres completos o parciales, con o sin tildes. La ruta por nombre exacto usa minúsculas, sin tildes y con guiones entre palabras. Devuelve todas las coincidencias agrupadas por nivel territorial.
+
 | Consulta | Ejemplo |
 | --- | --- |
+| Buscar por nombre exacto | [`/api/nombres/cordoba.json`](api/nombres/cordoba.json) |
 | Todas las provincias y CABA | [`/api/provincias.json`](api/provincias.json) |
 | Provincia por ID | [`/api/provincias/14.json`](api/provincias/14.json) |
 | Departamentos de una provincia | [`/api/provincias/14/departamentos.json`](api/provincias/14/departamentos.json) |
@@ -18,7 +21,7 @@ La pestaña **API** del mapa abre Swagger UI. Expandí una ruta y presioná **Tr
 | Localidad por ID | [`/api/localidades/14014010.json`](api/localidades/14014010.json) |
 | Datos completos | [`/api/territorio.json`](api/territorio.json) |
 
-Los códigos INDEC son cadenas con ceros iniciales. Las rutas son de lectura y devuelven archivos estáticos por HTTP. Para buscar por nombre o calcular distancias a partir de las coordenadas, filtrá la respuesta en tu aplicación.
+Los códigos INDEC son cadenas con ceros iniciales. Las rutas son de lectura y devuelven archivos estáticos por HTTP. Para filtrar por distancia o por una parte del nombre desde otra aplicación, usá el JSON completo.
 
 ## Datos
 

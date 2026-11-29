@@ -2,17 +2,43 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "1.0.0",
-    "description": "Consultá población, densidad, superficie y coordenadas de Argentina en JSON. Abrí una ruta y usá **Try it out** y **Execute** para probarla. Los filtros por nombre o distancia se aplican en tu aplicación después de leer los datos."
+    "version": "1.1.0",
+    "description": "Consultá población, densidad, superficie y coordenadas de Argentina en JSON. Abrí una ruta y usá **Try it out** y **Execute** para probarla."
   },
   "servers": [{ "url": ".", "description": "Datos territoriales en JSON" }],
   "tags": [
+    { "name": "Búsqueda" },
     { "name": "Provincias" },
     { "name": "Departamentos" },
     { "name": "Localidades" },
     { "name": "General" }
   ],
   "paths": {
+    "/nombres/{nombre}.json": {
+      "get": {
+        "tags": ["Búsqueda"],
+        "operationId": "buscarPorNombre",
+        "summary": "Buscar por nombre exacto",
+        "description": "Devuelve todas las coincidencias agrupadas en provincias, departamentos y localidades. Para coincidencias parciales, usá el buscador de esta página.",
+        "parameters": [
+          {
+            "name": "nombre",
+            "in": "path",
+            "required": true,
+            "description": "Escribí el nombre completo en minúsculas y sin tildes. Usá guiones para separar palabras, como `rio-cuarto`.",
+            "schema": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "example": "cordoba"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provincias, departamentos y localidades con el nombre consultado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Territorio" } } }
+          },
+          "404": { "description": "No hay registros con ese nombre." }
+        }
+      }
+    },
     "/provincias.json": {
       "get": {
         "tags": ["Provincias"],

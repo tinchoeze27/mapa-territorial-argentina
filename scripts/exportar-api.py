@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -29,6 +30,19 @@ def agrupar(filas, campo_padre, padres):
         if codigo not in padres:
             raise ValueError(f"El registro {fila['id']} referencia un {campo_padre} inexistente ({codigo})")
         grupos[codigo].append(fila)
+    return grupos
+
+
+def agrupar_nombres(datos):
+    grupos = defaultdict(lambda: {recurso: [] for recurso in LONGITUDES})
+    for recurso in LONGITUDES:
+        for fila in datos[recurso]:
+            nombre = unicodedata.normalize("NFD", fila["nombre"])
+            sin_tildes = "".join(letra for letra in nombre if not unicodedata.category(letra).startswith("M"))
+            clave = re.sub(r"[^a-z0-9]+", "-", sin_tildes.lower()).strip("-")
+            if not clave:
+                raise ValueError(f"Nombre sin clave válida para el registro {fila['id']}")
+            grupos[clave][recurso].append(fila)
     return grupos
 
 
@@ -61,6 +75,13 @@ def exportar():
             archivos[carpeta / codigo / f"{hijo}.json"] = serializar(grupos.get(codigo, []))
         digitos = "[0-9]" * LONGITUDES[padre]
         anteriores.update(carpeta.glob(f"{digitos}/{hijo}.json"))
+
+    carpeta = API / "nombres"
+    archivos.update({
+        carpeta / f"{clave}.json": serializar(grupo)
+        for clave, grupo in agrupar_nombres(datos).items()
+    })
+    anteriores.update(carpeta.glob("*.json"))
 
     for ruta, contenido in archivos.items():
         if not ruta.is_file() or ruta.read_bytes() != contenido:

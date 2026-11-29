@@ -8,6 +8,8 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../estilos.css">
   <link rel="stylesheet" href="./swagger/swagger-ui.css">
+  <link rel="stylesheet" href="./busqueda.css">
+  <script defer src="./busqueda.js"></script>
   <script defer src="./swagger/swagger-ui-bundle.js"></script>
   <script defer src="./swagger.js"></script>
 </head>
@@ -16,7 +18,17 @@
     <span class="marca">Datos Territoriales</span>
     <a class="volver" href="../">Volver al mapa</a>
   </header>
-  <main id="swagger-ui"></main>
+  <main>
+    <section class="buscador-api" id="buscador-api" role="search" aria-labelledby="etiqueta-busqueda-api" hidden>
+      <label id="etiqueta-busqueda-api" for="nombre-api">Buscar por nombre</label>
+      <input id="nombre-api" type="search" placeholder="Ej. Córdoba" autocomplete="off"
+        aria-describedby="estado-busqueda-api">
+      <p id="estado-busqueda-api" role="status"></p>
+      <a id="json-por-nombre" hidden>JSON de coincidencias exactas</a>
+      <ul id="resultados-busqueda-api"></ul>
+    </section>
+    <div id="swagger-ui"></div>
+  </main>
   <noscript>
     <p>Activá JavaScript para usar Swagger o abrí la <a href="./openapi.json">especificación OpenAPI</a>.</p>
   </noscript>
