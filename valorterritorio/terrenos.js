@@ -161,8 +161,10 @@ function escribir(id, texto) {
 }
 
 function escribirImportes(id, [principal = 'Sin valor publicado', secundario = '']) {
+  // Las páginas anteriores pueden seguir en la caché del navegador.
+  const idSecundario = porId(id + '-secundario') ? id + '-secundario' : id + '-usd';
   escribir(id, principal);
-  escribir(id + '-secundario', secundario);
+  escribir(idSecundario, secundario);
 }
 
 function mostrarUbicacion(ubicacion, direccion) {
