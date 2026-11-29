@@ -113,16 +113,22 @@ function fechaActual() {
 }
 
 export async function cargarPoblacionIndec(nivel, id, signal) {
+  const esCenso = nivel === 'localidad';
   const recurso = nivel === 'provincia' ? 'provincias' : 'departamentos';
   const anio = fechaActual().slice(0, 4);
-  const url = crearUrl(indecBase, `${recurso}/${id}`, { anio });
+  const url = esCenso
+    ? new URL(`localidades/${id}/censo-2022`, indecBase)
+    : crearUrl(indecBase, `${recurso}/${id}`, { anio });
   try {
     const datos = await leerJson(url, { signal });
-    if (datos.id !== id || !Number.isSafeInteger(datos.habitantes_estimados)
-      || datos.habitantes_estimados < 0 || datos.fecha_estimacion !== `${anio}-07-01`) {
-      throw new Error('Estimación del INDEC inválida');
+    const habitantes = esCenso ? datos.habitantes_2022 : datos.habitantes_estimados;
+    const fecha = esCenso ? datos.fecha_censo : datos.fecha_estimacion;
+    const fechaEsperada = esCenso ? '2022-05-18' : `${anio}-07-01`;
+    if (datos.id !== id || !Number.isSafeInteger(habitantes)
+      || habitantes < 0 || fecha !== fechaEsperada) {
+      throw new Error('Dato de población del INDEC inválido');
     }
-    return datos;
+    return { habitantes, fecha };
   } catch (error) {
     if (error.estado === 404) return null;
     throw error;

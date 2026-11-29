@@ -2,14 +2,14 @@
   "openapi": "3.0.4",
   "info": {
     "title": "API de Datos Territoriales",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "Consultá las fuentes territoriales y de población desde Swagger. Elegí una consulta y usá **Try it out** y **Execute**."
   },
   "servers": [{ "url": "https://apis.datos.gob.ar/georef/api/v2.0", "description": "Georef" }],
   "tags": [
     { "name": "Georef", "description": "Nombres, códigos INDEC y coordenadas del catálogo territorial." },
     { "name": "IGN", "description": "Límites provinciales del Instituto Geográfico Nacional." },
-    { "name": "INDEC", "description": "Proyecciones oficiales de población al 1 de julio de cada año." },
+    { "name": "INDEC", "description": "Proyecciones oficiales al 1 de julio y conteos de localidades del Censo 2022." },
     { "name": "WorldPop", "description": "Estimaciones anuales de población, superficie y densidad." }
   ],
   "paths": {
@@ -120,6 +120,41 @@
           "404": { "description": "No hay proyección para ese código y año." },
           "502": { "description": "La consulta al INDEC falló." },
           "503": { "description": "El servicio de proyecciones no está configurado." }
+        }
+      }
+    },
+    "/api/indec/localidades/{id}/censo-2022": {
+      "get": {
+        "tags": ["INDEC"],
+        "servers": [{ "url": "https://indec-territorio.mezequiel27.workers.dev" }],
+        "operationId": "censoIndecLocalidad",
+        "summary": "Consultar el Censo 2022 de una localidad",
+        "description": "Población en viviendas particulares según el Censo 2022, por código INDEC de localidad censal.",
+        "externalDocs": { "description": "Fuente: INDEC, REDATAM", "url": "https://redatam.indec.gob.ar/" },
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "Código de localidad censal con sus ceros iniciales.", "schema": { "type": "string", "pattern": "^[0-9]{8}$" }, "example": "14014010" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteo de población en viviendas particulares.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "habitantes_2022", "fecha_censo", "fuente", "universo"],
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[0-9]{8}$" },
+                    "habitantes_2022": { "type": "integer", "minimum": 0 },
+                    "fecha_censo": { "type": "string", "format": "date", "example": "2022-05-18" },
+                    "fuente": { "type": "string", "enum": ["INDEC"] },
+                    "universo": { "type": "string", "enum": ["viviendas_particulares"] }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Código de localidad inválido." },
+          "404": { "description": "No hay un conteo censal disponible para ese código." }
         }
       }
     },

@@ -414,11 +414,18 @@ async function actualizarEstimacion(nivel, lugar) {
 async function actualizarEstimacionIndec(nivel, lugar) {
   solicitudIndec?.abort();
   const bloque = porId('estimacion-indec');
-  bloque.hidden = !lugar || nivel === 'localidad';
+  bloque.hidden = !lugar;
   if (bloque.hidden) return;
 
   solicitudIndec = new AbortController();
   const { signal } = solicitudIndec;
+  const esCenso = nivel === 'localidad';
+  const fuente = porId('indec-fuente');
+  fuente.textContent = esCenso ? 'INDEC · Censo 2022' : 'Proyección del INDEC';
+  fuente.href = esCenso
+    ? 'https://redatam.indec.gob.ar/'
+    : 'https://www.indec.gob.ar/indec/web/Nivel3-Tema-2-24';
+  porId('indec-universo').hidden = !esCenso;
   const valor = porId('indec-valor');
   const referencia = porId('indec-fecha');
   valor.textContent = 'Consultando…';
@@ -426,10 +433,10 @@ async function actualizarEstimacionIndec(nivel, lugar) {
   try {
     const datos = await cargarPoblacionIndec(nivel, lugar.id, signal);
     if (signal.aborted) return;
-    valor.textContent = datos ? numero.format(datos.habitantes_estimados) : 'Sin dato';
+    valor.textContent = datos ? numero.format(datos.habitantes) : 'Sin dato';
     if (datos) {
-      referencia.dateTime = datos.fecha_estimacion;
-      referencia.textContent = fecha.format(new Date(datos.fecha_estimacion + 'T00:00:00Z'));
+      referencia.dateTime = datos.fecha;
+      referencia.textContent = fecha.format(new Date(datos.fecha + 'T00:00:00Z'));
       referencia.hidden = false;
     }
   } catch {

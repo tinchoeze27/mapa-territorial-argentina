@@ -307,7 +307,7 @@ dd {
   font-variant-numeric: tabular-nums;
 }
 
-.detalle time {
+.detalle time, .detalle-referencia {
   display: block;
   color: var(--secundario);
   font-size: .8rem;
